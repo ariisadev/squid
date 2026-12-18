@@ -1194,3 +1194,59 @@ fieldset:has(.studio) {
     animation: appear var(--fast) var(--ease);
   }
 }
+.history {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.history button {
+  flex: 1;
+  padding-inline: 5px;
+}
+.history [aria-pressed="true"] {
+  color: var(--color-primary);
+  background: var(--color-active);
+}
+.editing .draft {
+  display: block;
+  color: var(--color-secondary);
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.assistant [role="log"] {
+  max-height: 36vh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.assistant [role="log"] > div {
+  border-bottom: 1px solid var(--color-divider);
+  padding: 10px 0;
+}
+.assistant strong {
+  font-size: 12px;
+  color: var(--color-secondary);
+}
+.assistant .prompt {
+  background: none;
+  border: 0;
+  color: var(--color-text-muted);
+  justify-content: start;
+  padding: 4px 0;
+  text-align: left;
+}
+.assistant .prompt:hover {
+  color: var(--color-primary);
+}
+.assistant label {
+  display: block;
+  text-transform: none;
+  margin: 12px 0;
+}
+.assistant [role="status"],
+.assistant [role="alert"] {
+  padding: 8px;
+}
+.studio .tools {
+  flex-wrap: wrap;
+}

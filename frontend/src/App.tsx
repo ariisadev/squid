@@ -1,8 +1,9 @@
-import { useEffect, useState, useRef } from "react";
+import { memo, useEffect, useState, useRef } from "react";
 import {
   createBrowserRouter,
   RouterProvider,
   Link,
+  useBlocker,
   useLoaderData,
   useNavigate,
   useLocation,
@@ -287,6 +288,7 @@ function Studio({
   health,
 }: Awaited<ReturnType<typeof load>> & { page?: string }) {
   const navigate = useNavigate();
+  const lock = useRef(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [name, setName] = useState("");
@@ -305,8 +307,11 @@ function Studio({
   const link = (f: Photo) => root + "edit?photo=" + encodeURIComponent(f.id);
   const photoId = new URLSearchParams(useLocation().search).get("photo");
   const initialPhoto = photos.find((f) => f.selected)?.id;
-  const focus = items.find((f) => f.id === (photoId ?? initialPhoto)) || items[0];
+  const focus =
+    items.find((f) => f.id === (photoId ?? initialPhoto)) || items[0];
   async function run(label: string, fn: () => Promise<void>) {
+    if (lock.current) return;
+    lock.current = true;
     setBusy(label);
     setError("");
     try {
@@ -314,6 +319,7 @@ function Studio({
     } catch (e) {
       setError(String(e));
     } finally {
+      lock.current = false;
       setBusy("");
     }
   }
@@ -325,8 +331,8 @@ function Studio({
         const next = await request<Job>("/jobs/" + job.id);
         if (stopped) return;
         setError("");
-        setJob(next);
-        if (!active(next))
+        if (active(next)) setJob(next);
+        else
           await navigate(
             root + (next.download_url || page === "export" ? "export" : "cull"),
             { replace: true },
@@ -415,13 +421,19 @@ function Studio({
     }
     await navigate("/shoot/" + dest.split("/").pop() + "/analysis");
   }
-  function patch(f: Photo, field: string, data: unknown) {
+  function patch(
+    f: Photo,
+    field: string,
+    data: unknown,
+    done?: (recipe: Recipe) => void,
+  ) {
     return run("Saving", async () => {
       const updated = await request<Photo>(
         path + "/photos/" + f.id + "/" + field,
         data,
         "PATCH",
       );
+      done?.(updated.recipe);
       setItems((old) => old.map((x) => (x.id === f.id ? updated : x)));
     });
   }
@@ -477,11 +489,16 @@ function Studio({
       {latest &&
         !working &&
         (latest.error ||
+          latest.status === "failed" ||
           latest.status === "cancelled" ||
           latest.warnings.length > 0) && (
           <p role="status">
             {latest.error ||
-              (latest.status === "cancelled" ? "Job cancelled" : "")}{" "}
+              (latest.status === "cancelled"
+                ? "Job cancelled"
+                : latest.status === "failed"
+                  ? "Job failed"
+                  : "")}{" "}
             {latest.warnings.join(" ")}
           </p>
         )}
@@ -502,7 +519,7 @@ function Studio({
         {working ? (
           <section className="panel">
             <h2>
-              {job.kind} · {job.stage}
+              {job.kind} · {job.status} · {job.stage}
             </h2>
             <strong role="status">{job.progress}%</strong>
             {job.warnings.map((w, i) => (
@@ -844,11 +861,12 @@ function Studio({
             </div>
             <div className={"studio" + (collapsed ? " collapsed" : "")}>
               <Editor
-                key={focus.id + JSON.stringify(focus.recipe)}
+                ai={health.ai}
+                busy={!!busy}
                 photo={focus}
                 styles={health.styles}
                 url={api + path + "/photos/" + focus.id + "/preview"}
-                save={(data) => patch(focus, "recipe", data)}
+                save={(data, done) => patch(focus, "recipe", data, done)}
               />
               <Filmstrip photos={items} focus={focus} path={path} link={link} />
             </div>
@@ -865,7 +883,7 @@ function Studio({
               <button
                 className="primary"
                 key={format}
-                disabled={!selected.length}
+                disabled={!selected.length || !!busy || !!working}
                 onClick={() =>
                   run("Preparing export", async () =>
                     setJob(await request<Job>(path + "/exports", { format })),
@@ -886,56 +904,305 @@ function Studio({
               </button>
             ))}
             <h2>Downloads</h2>
-            {jobs
-              .filter((j) => j.download_url)
-              .map((j) => (
-                <a
-                  className="download"
-                  key={j.id}
-                  href={origin + j.download_url}
-                >
-                  <Download />
-                  {j.kind} · {j.id.slice(0, 8)}
-                </a>
-              ))}
-            {!jobs.some((j) => j.download_url) && (
-              <p>No completed exports yet.</p>
-            )}
+            {jobs.filter(ready).map((j) => (
+              <ExportDownload key={j.id} job={j} />
+            ))}
+            {!jobs.some(ready) && <p>No completed exports yet.</p>}
           </section>
         )}
       </fieldset>
     </>
   );
 }
-function Editor({
-  photo,
-  styles,
-  url,
-  save,
-}: {
+
+function ready(j: Job) {
+  return j.status === "succeeded" && !!j.download_url;
+}
+function ExportDownload({ job }: { job: Job }) {
+  const [checking, check] = useState(false);
+  const [error, setError] = useState("");
+  async function download() {
+    if (checking) return;
+    check(true);
+    setError("");
+    try {
+      const url = origin + job.download_url;
+      const response = await fetch(url, { headers: { Range: "bytes=0-0" } });
+      await response.body?.cancel();
+      if (!response.ok)
+        throw Error(
+          "Export unavailable (" + response.status + "). Create a new export.",
+        );
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "";
+      a.click();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      check(false);
+    }
+  }
+  return (
+    <div>
+      <button className="download" disabled={checking} onClick={download}>
+        <Download />
+        {checking
+          ? "Checking…"
+          : job.kind === "video"
+            ? "Download MP4"
+            : "Download ZIP"}{" "}
+        · {job.id.slice(0, 8)}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+type Turn = {
+  instruction: string;
+  before: Recipe;
+  result?: Recipe;
+  error?: string;
+  decision?: string;
+};
+type Session = {
+  past: Recipe[];
+  draft: Recipe;
+  future: Recipe[];
+  saved: Recipe;
+  turns: Turn[];
+  text: string;
+  pending: boolean;
+};
+function fresh(recipe: Recipe): Session {
+  return {
+    past: [],
+    future: [],
+    draft: recipe,
+    saved: recipe,
+    turns: [],
+    text: "",
+    pending: false,
+  };
+}
+const keys = ["style", "exposure", "contrast", "saturation", "warmth"] as const;
+function same(a: Recipe, b: Recipe) {
+  return keys.every((k) => a[k] === b[k]);
+}
+function edit(state: Session, next: Recipe, start = state.draft) {
+  if (same(start, next)) return { ...state, draft: next };
+  return { ...state, past: [...state.past, start], draft: next, future: [] };
+}
+// /instruct persists its response. Isolate that write from the source project.
+async function propose(url: string, before: Recipe, instruction: string) {
+  const response = await fetch(url + "?variant=original");
+  if (!response.ok) throw Error("Could not load original preview.");
+  const body = new FormData();
+  body.append("files", await response.blob(), "preview.jpg");
+  const temp = await request<Project>("/projects", {
+    name: "SQUID temporary assistant preview",
+  });
+  const path = "/projects/" + temp.id;
+  try {
+    const [copy] = await request<Photo[]>(path + "/photos", body);
+    const target = path + "/photos/" + copy.id;
+    await request(target + "/recipe", before, "PATCH");
+    return (
+      await request<Photo>(target + "/instruct", {
+        instruction,
+        allow_ai: true,
+      })
+    ).recipe;
+  } finally {
+    await request<void>(path, undefined, "DELETE").catch(() => {
+      throw Error(
+        "Could not remove temporary preview project " +
+          temp.id +
+          ". Check Projects and delete it manually.",
+      );
+    });
+  }
+}
+type EditorProps = {
   photo: Photo;
   styles: string[];
   url: string;
-  save: (data: unknown) => void;
+  ai: boolean;
+  busy: boolean;
+  save: (data: unknown, done: (recipe: Recipe) => void) => void;
+};
+function Editor(props: EditorProps) {
+  const { photo, busy } = props;
+  const [sessions, store] = useState<Record<string, Session>>({});
+  const session = sessions[photo.id] ?? fresh(photo.recipe);
+  function update(change: (s: Session) => Session) {
+    store((all) => ({
+      ...all,
+      [photo.id]: change(all[photo.id] ?? fresh(photo.recipe)),
+    }));
+  }
+  const dirty = Object.values(sessions).filter(
+    (s) => !same(s.draft, s.saved),
+  ).length;
+  const pending = busy || Object.values(sessions).some((s) => s.pending);
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      currentLocation.pathname !== nextLocation.pathname &&
+      !!(dirty || pending),
+  );
+  useEffect(() => {
+    if (!dirty && !pending) return;
+    function warn(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, pending]);
+  useEffect(() => {
+    if (blocker.state !== "blocked") return;
+    if (
+      !pending &&
+      (!dirty ||
+        window.confirm(
+          "Discard unsaved adjustments on " +
+            dirty +
+            " photo(s) and leave Edit?",
+        ))
+    )
+      blocker.proceed();
+    else {
+      if (pending)
+        window.alert("Wait for the current edit to finish before leaving.");
+      blocker.reset();
+    }
+  }, [blocker, pending, dirty]);
+  return (
+    <EditingPhoto
+      key={photo.id}
+      {...props}
+      session={session}
+      update={update}
+      dirty={dirty}
+    />
+  );
+}
+function EditingPhoto({
+  photo,
+  styles,
+  url,
+  save: send,
+  ai,
+  busy,
+  session,
+  update,
+  dirty,
+}: EditorProps & {
+  session: Session;
+  update: (fn: (s: Session) => Session) => void;
+  dirty: number;
 }) {
-  const [r, set] = useState(photo.recipe);
-  const [loaded, loadedCount] = useState(0);
-  const [failed, fail] = useState(false);
-  const previewProps = {
-    onLoad: () => loadedCount((n) => n + 1),
-    onError: () => fail(true),
-  };
+  const { draft: r, past, future } = session;
+  const [assistant, tab] = useState(false);
+  const drag = useRef<Recipe | null>(null);
+  function set(next: Recipe) {
+    update((s) => edit(s, next));
+  }
+  function save(data: unknown) {
+    send(data, (recipe) =>
+      update((s) => ({ ...edit(s, recipe), saved: recipe })),
+    );
+  }
+  function undo() {
+    update((s) =>
+      s.past.length
+        ? {
+            ...s,
+            past: s.past.slice(0, -1),
+            draft: s.past.at(-1)!,
+            future: [s.draft, ...s.future],
+          }
+        : s,
+    );
+  }
+  function redo() {
+    update((s) =>
+      s.future.length
+        ? {
+            ...s,
+            past: [...s.past, s.draft],
+            draft: s.future[0],
+            future: s.future.slice(1),
+          }
+        : s,
+    );
+  }
+  const [held, hold] = useState(false);
+  useEffect(() => {
+    function down(e: KeyboardEvent) {
+      if (
+        !(e.target instanceof HTMLElement) ||
+        e.target.closest(
+          "textarea,select,input:not([type=range]),[contenteditable]",
+        )
+      )
+        return;
+      if (e.key.toLowerCase() === "b" && !e.ctrlKey && !e.metaKey && !e.altKey)
+        hold(true);
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "z" &&
+        !busy &&
+        !drag.current
+      ) {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+      }
+    }
+    function up(e: KeyboardEvent) {
+      if (e.key.toLowerCase() === "b") hold(false);
+    }
+    function blur() {
+      hold(false);
+    }
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+    };
+  });
+  const edited =
+    url +
+    "?variant=edited&v=" +
+    encodeURIComponent(JSON.stringify(photo.recipe));
+  const [original, originalState] = useState("loading");
+  const [result, resultState] = useState({ src: "", ok: false });
+  const available = result.src === edited && result.ok;
+  const failed = result.src === edited && !result.ok;
   const [zoom, zoomTo] = useState(false);
-  const [split, move] = useState(0);
+  const [position, move] = useState(0);
+  const split = original === "error" ? 0 : held || !available ? 100 : position;
   return (
     <>
       <div className="canvas">
         <div className="tools">
-          <button aria-pressed={split === 100} onClick={() => move(100)}>
-            Before
+          <button
+            disabled={original === "error"}
+            aria-pressed={split === 100}
+            onClick={() => move(100)}
+          >
+            Original
           </button>
-          <button aria-pressed={split === 0} onClick={() => move(0)}>
-            After
+          <button
+            disabled={!available}
+            aria-pressed={split === 0}
+            onClick={() => move(0)}
+          >
+            Edited
           </button>
           <button aria-pressed={zoom} onClick={() => zoomTo(!zoom)}>
             {zoom ? "Fit" : "100%"}
@@ -943,7 +1210,6 @@ function Editor({
           <button
             className="ml-auto"
             onClick={() => {
-              set(photo.recipe);
               save({ reset: true });
             }}
           >
@@ -971,144 +1237,262 @@ function Editor({
                 : undefined
             }
           >
-            {failed ? (
-              <p role="alert">Preview unavailable</p>
+            {failed || original === "error" ? (
+              <p role="alert">
+                {failed ? "Edited" : "Original"} preview unavailable
+              </p>
             ) : (
-              loaded < 2 && <p role="status">Loading previews…</p>
+              (!available || original === "loading") && (
+                <p role="status">Loading previews…</p>
+              )
             )}
             <img
-              {...previewProps}
+              onLoad={() => originalState("ready")}
+              onError={() => originalState("error")}
               src={url + "?variant=original"}
-              alt="Before"
+              alt="Original"
             />
             <img
-              {...previewProps}
-              style={{ clipPath: "inset(0 0 0 " + split + "%)" }}
-              src={
-                url +
-                "?variant=edited&v=" +
-                encodeURIComponent(JSON.stringify(photo.recipe))
-              }
-              alt="After"
+              key={edited}
+              onLoad={() => resultState({ src: edited, ok: true })}
+              onError={() => resultState({ src: edited, ok: false })}
+              style={{
+                clipPath: "inset(0 0 0 " + split + "%)",
+                visibility: available ? "visible" : "hidden",
+              }}
+              src={edited}
+              alt="Edited"
             />
             {split > 0 && <i style={{ left: split + "%" }} />}
           </div>
         </div>
         <input
+          disabled={!available || original !== "ready"}
           aria-label="Comparison position"
           type="range"
           value={split}
           onChange={(e) => move(+e.target.value)}
         />
         <div className="flex justify-between">
-          <span>Before</span>
-          <span>After · Saved edits</span>
+          <span>Original · Hold B</span>
+          <span>Edited · Saved recipe</span>
         </div>
       </div>
-      <section className="adjust">
-        <h3>
-          <SlidersHorizontal /> Style
-        </h3>
-        <select
-          aria-label="Style"
-          value={r.style}
-          onChange={(e) => set({ ...r, style: e.target.value })}
-        >
-          {styles.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-        <h3>Adjust</h3>
-        {(["exposure", "contrast", "saturation", "warmth"] as const).map(
-          (k) => (
-            <label key={k}>
-              {k} <output>{r[k].toFixed(2)}</output>
-              <input
-                type="range"
-                min={k === "exposure" ? -2 : k === "warmth" ? -1 : 0}
-                max={k === "warmth" ? 1 : 2}
-                step=".01"
-                value={r[k]}
-                onChange={(e) => set({ ...r, [k]: +e.target.value })}
-              />
-            </label>
-          ),
-        )}
-        <h3>Recipe</h3>
-        <button className="primary" onClick={() => save(r)}>
-          Apply edits
-        </button>
-        {photo.suggestion && (
-          <details>
-            <summary>Suggestion · {photo.suggestion.style}</summary>
-            <p>
-              {Object.entries(photo.suggestion)
-                .map(([k, v]) => k + " " + v)
-                .join(" · ")}
-            </p>
+      <section className="adjust editing">
+        <div className="history">
+          <button disabled={!past.length} onClick={undo}>
+            Undo
+          </button>
+          <button disabled={!future.length} onClick={redo}>
+            Redo
+          </button>
+        </div>
+        <small role="status" className="draft">
+          {same(r, session.saved) ? "Saved" : "Unsaved draft"}
+          {dirty ? " · " + dirty + " unsaved in session" : ""}
+        </small>
+        <div className="history">
+          <button aria-pressed={!assistant} onClick={() => tab(false)}>
+            Adjust
+          </button>
+          <button aria-pressed={assistant} onClick={() => tab(true)}>
+            Assistant
+          </button>
+        </div>
+        {assistant ? (
+          <Assistant ai={ai} session={session} update={update} url={url} />
+        ) : (
+          <>
+            <h3>
+              <SlidersHorizontal /> Style
+            </h3>
+            <select
+              aria-label="Style"
+              value={r.style}
+              onChange={(e) => set({ ...r, style: e.target.value })}
+            >
+              {styles.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+            <h3>Adjust</h3>
+            {(["exposure", "contrast", "saturation", "warmth"] as const).map(
+              (k) => (
+                <label key={k}>
+                  {k} <output>{r[k].toFixed(2)}</output>
+                  <input
+                    type="range"
+                    min={k === "exposure" ? -2 : k === "warmth" ? -1 : 0}
+                    max={k === "warmth" ? 1 : 2}
+                    step=".01"
+                    value={r[k]}
+                    onPointerDown={(e) => {
+                      drag.current = r;
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    }}
+                    onLostPointerCapture={() => {
+                      const start = drag.current;
+                      drag.current = null;
+                      if (start) update((s) => edit(s, s.draft, start));
+                    }}
+                    onChange={(e) => {
+                      const next = { ...r, [k]: +e.target.value };
+                      if (drag.current) update((s) => ({ ...s, draft: next }));
+                      else set(next);
+                    }}
+                  />
+                </label>
+              ),
+            )}
+            <h3>Recipe</h3>
+            <button className="primary" onClick={() => save(r)}>
+              Apply edits
+            </button>
+            {photo.suggestion && (
+              <details>
+                <summary>Suggestion · {photo.suggestion.style}</summary>
+                <p>
+                  {Object.entries(photo.suggestion)
+                    .map(([k, v]) => k + " " + v)
+                    .join(" · ")}
+                </p>
+                <button
+                  onClick={() => {
+                    save({ accept: true });
+                  }}
+                >
+                  Accept suggestion
+                </button>
+              </details>
+            )}
             <button
               onClick={() => {
-                set(photo.suggestion!);
-                save({ accept: true });
+                save({ reset: true });
               }}
             >
-              Accept suggestion
+              Reset recipe
             </button>
-          </details>
+          </>
         )}
-        <button
-          onClick={() => {
-            set(photo.recipe);
-            save({ reset: true });
-          }}
-        >
-          Reset recipe
-        </button>
       </section>
     </>
   );
 }
 
-function Filmstrip({
-  photos,
-  focus,
+const Thumbnail = memo(function Thumbnail({
+  photo,
   path,
-  link,
+  href,
+  current,
 }: {
-  photos: Photo[];
-  focus: Photo;
+  photo: Photo;
   path: string;
-  link: (photo: Photo) => string;
+  href: string;
+  current: boolean;
 }) {
-  const ref = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [focus.id]);
   return (
-    <div className="strip">
-      {photos.map((f) => (
-        <Link
-          ref={focus === f ? ref : null}
-          aria-current={focus === f}
-          title={f.filename}
-          key={f.id}
-          to={link(f)}
-        >
-          <img
-            loading="lazy"
-            src={api + path + "/photos/" + f.id + "/thumbnail"}
-            alt={f.filename}
-          />
-          {f.selected ? (
-            <Check aria-label="Kept" />
-          ) : f.metrics || f.override === false ? (
-            <X aria-label="Rejected" />
-          ) : null}
-        </Link>
-      ))}
-    </div>
+    <a
+      href={href}
+      aria-current={current}
+      tabIndex={current ? 0 : -1}
+      title={photo.filename}
+    >
+      <img
+        loading="lazy"
+        decoding="async"
+        src={api + path + "/photos/" + photo.id + "/thumbnail"}
+        alt={photo.filename}
+      />
+      {photo.selected ? (
+        <Check aria-label="Kept" />
+      ) : photo.metrics || photo.override === false ? (
+        <X aria-label="Rejected" />
+      ) : null}
+    </a>
   );
-}
+});
+const Filmstrip = memo(
+  function Filmstrip({
+    photos,
+    focus,
+    path,
+    link,
+  }: {
+    photos: Photo[];
+    focus: Photo;
+    path: string;
+    link: (photo: Photo) => string;
+  }) {
+    const ref = useRef<HTMLDivElement>(null);
+    const navigate = useNavigate();
+    useEffect(() => {
+      const strip = ref.current;
+      const active = strip?.querySelector<HTMLAnchorElement>(
+        "[aria-current=true]",
+      );
+      if (!strip || !active) return;
+      const bounds = strip.getBoundingClientRect(),
+        item = active.getBoundingClientRect();
+      if (item.left < bounds.left)
+        strip.scrollLeft += item.left - bounds.left - 10;
+      else if (item.right > bounds.right)
+        strip.scrollLeft += item.right - bounds.right + 10;
+      if (strip.contains(document.activeElement))
+        active.focus({ preventScroll: true });
+    }, [focus.id, photos]);
+    return (
+      <div
+        ref={ref}
+        className="strip"
+        role="navigation"
+        aria-label="Photo filmstrip"
+        onClick={(e) => {
+          if (
+            e.button ||
+            e.metaKey ||
+            e.ctrlKey ||
+            e.altKey ||
+            e.shiftKey ||
+            !(e.target instanceof Element)
+          )
+            return;
+          const a = e.target.closest("a");
+          if (!a) return;
+          e.preventDefault();
+          if (a.getAttribute("aria-current") !== "true")
+            navigate(a.pathname + a.search);
+        }}
+        onKeyDown={(e) => {
+          if (e.metaKey || e.ctrlKey || e.altKey) return;
+          const index = photos.indexOf(focus);
+          const next = (
+            {
+              ArrowLeft: index - 1,
+              ArrowRight: index + 1,
+              Home: 0,
+              End: photos.length - 1,
+            } as Record<string, number>
+          )[e.key];
+          if (next === undefined) return;
+          e.preventDefault();
+          if (photos[next] && next !== index)
+            navigate(link(photos[next]), { replace: true });
+        }}
+      >
+        {photos.map((f) => (
+          <Thumbnail
+            key={f.id}
+            photo={f}
+            href={link(f)}
+            path={path}
+            current={focus === f}
+          />
+        ))}
+      </div>
+    );
+  },
+  (a, b) => a.photos === b.photos && a.focus === b.focus && a.path === b.path,
+);
 function Inspector({
   photo,
   photos,
@@ -1387,5 +1771,180 @@ function Review({
         {photo.override !== null && <p>Manual selection</p>}
       </section>
     </>
+  );
+}
+function Assistant({
+  ai,
+  session,
+  update,
+  url,
+}: {
+  ai: boolean;
+  session: Session;
+  update: (fn: (s: Session) => Session) => void;
+  url: string;
+}) {
+  const [consent, allow] = useState(false);
+  const { text, turns, pending } = session;
+  const last = turns.at(-1);
+  function write(value: string) {
+    update((s) => ({ ...s, text: value }));
+  }
+  async function send() {
+    if (!ai || pending || !consent || !text.trim()) return;
+    const turn: Turn = { instruction: text.trim(), before: session.draft };
+    allow(false);
+    update((s) => ({
+      ...s,
+      pending: true,
+      text: "",
+      turns: [...s.turns, turn],
+    }));
+    let answer: Turn;
+    try {
+      answer = {
+        ...turn,
+        result: await propose(url, turn.before, turn.instruction),
+      };
+    } catch (e) {
+      answer = { ...turn, error: String(e) };
+    }
+    update((s) => ({
+      ...s,
+      pending: false,
+      turns: [...s.turns.slice(0, -1), answer],
+    }));
+  }
+  function decide(apply: boolean) {
+    update((s) => {
+      const t = s.turns.at(-1)!;
+      const next = apply && t.result ? edit(s, t.result) : s;
+      return {
+        ...next,
+        turns: [
+          ...s.turns.slice(0, -1),
+          { ...t, decision: apply ? "Applied to draft" : "Rejected" },
+        ],
+      };
+    });
+  }
+  const reviewing = last?.result && !last.decision;
+  return (
+    <form
+      className="assistant"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void send();
+      }}
+    >
+      <div role="log" aria-label="Editing instructions" aria-live="polite">
+        {turns.map((t, i) => (
+          <div key={i}>
+            <strong>You</strong>
+            <p>{t.instruction}</p>
+            {t.result && (
+              <>
+                <strong>Proposed recipe</strong>
+                {same(t.before, t.result) ? (
+                  <p>No changes returned</p>
+                ) : (
+                  keys.map(
+                    (k) =>
+                      t.before[k] !== t.result![k] && (
+                        <p key={k}>
+                          {k} {t.before[k]} → {t.result![k]}
+                        </p>
+                      ),
+                  )
+                )}
+                {t.decision && <small>{t.decision}</small>}
+              </>
+            )}
+            {t.error && <p role="alert">{t.error}</p>}
+          </div>
+        ))}
+      </div>
+      {pending && <p role="status">Requesting recipe…</p>}
+      {reviewing ? (
+        <>
+          {!same(session.draft, last.before) && (
+            <p>
+              Your draft changed. Applying replaces it with the proposed recipe.
+            </p>
+          )}
+          <div className="history">
+            <button
+              type="button"
+              className="primary"
+              onClick={() => decide(true)}
+            >
+              Apply to draft
+            </button>
+            <button type="button" onClick={() => decide(false)}>
+              Reject
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <label>
+            Editing instruction
+            <textarea
+              disabled={pending}
+              value={text}
+              onChange={(e) => write(e.target.value)}
+              rows={3}
+              maxLength={500}
+            />
+          </label>
+          {[
+            "Make this photo warmer",
+            "Reduce the highlights",
+            "Make the colors more cinematic",
+            "Brighten the subject",
+          ].map((prompt) => (
+            <button
+              disabled={pending}
+              type="button"
+              className="prompt"
+              key={prompt}
+              onClick={() => write(prompt)}
+            >
+              {prompt}
+            </button>
+          ))}
+          {ai ? (
+            <>
+              <p>
+                Each request uses a temporary local project with a preview copy.
+                SQUID removes it after the request. Only the current instruction
+                and recipe are used.
+              </p>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  disabled={pending}
+                  onChange={(e) => allow(e.target.checked)}
+                />{" "}
+                Send a thumbnail, draft recipe and instruction to Anthropic for
+                this request.
+              </label>
+            </>
+          ) : (
+            <p role="status">
+              Assistant unavailable. AI is not configured on the server. Manual
+              adjustments remain available.
+            </p>
+          )}
+          <button
+            className="primary"
+            disabled={!ai || pending || !consent || !text.trim()}
+          >
+            Send
+          </button>
+        </>
+      )}
+    </form>
   );
 }
