@@ -27,79 +27,23 @@ import {
   Download,
   ScanLine,
   ArrowRight,
-  Film,
-  Archive,
   FolderOpen,
   RotateCcw,
 } from "lucide-react";
 
-const origin = "http://127.0.0.1:8000";
-const api = origin + "/api";
-type Project = {
-  id: string;
-  name: string;
-  created_at: string;
-  photo_count: number;
-};
-type Recipe = {
-  style: string;
-  exposure: number;
-  contrast: number;
-  saturation: number;
-  warmth: number;
-};
-type Photo = {
-  id: string;
-  filename: string;
-  width: number;
-  height: number;
-  captured_at: string | null;
-  selected: boolean;
-  override: boolean | null;
-  metrics: null | { quality: number };
-  reasons: string[];
-  recipe: Recipe;
-  suggestion: Recipe | null;
-};
-type Job = {
-  id: string;
-  status: string;
-  stage: string;
-  progress: number;
-  error: string | null;
-  warnings: string[];
-  download_url: string | null;
-  kind: string;
-};
-type Health = { video: boolean; ai: boolean; styles: string[] };
-async function request<T>(
-  path: string,
-  data?: unknown,
-  method = data ? "POST" : "GET",
-): Promise<T> {
-  const response = await fetch(api + path, {
-    method,
-    ...(data instanceof FormData
-      ? { body: data }
-      : data
-        ? {
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(data),
-          }
-        : {}),
-  });
-  if (response.status === 204 && method === "DELETE") return undefined as T;
-  const result = await response.json().catch(() => null);
-  if (!response.ok || !result) {
-    const d = result?.detail;
-    throw Error(
-      Array.isArray(d)
-        ? d.map((item) => item.msg).join(", ")
-        : d || response.statusText,
-    );
-  }
-  return result;
-}
+import {
+  api,
+  origin,
+  request,
+  type Health,
+  type Job,
+  type Project,
+  type Photo,
+} from "./api";
+import { Editor } from "./Editor";
+import { draftPending, remember, recall, clearProject } from "./drafts";
+import { Delivery } from "./Delivery";
+import { pan } from "./pan";
 function active(j: Job) {
   return ["queued", "running", "cancelling"].includes(j.status);
 }
@@ -291,10 +235,12 @@ function Studio({
   const [error, setError] = useState("");
   const [name, setName] = useState("");
   const [files, setFiles] = useState<File[]>([]);
-  const [grid, toggleGrid] = useState(false);
-  const [collapsed, collapse] = useState(false);
+  const [grid, toggleGrid] = useState(() => recall(path + "/grid") === "true");
+  const [collapsed, collapse] = useState(
+    () => recall(path + "/collapsed/" + page) === "true",
+  );
   const [inspect, show] = useState<string>();
-  const [filter, setFilter] = useState("All");
+  const [filter, setFilter] = useState(() => recall(path + "/filter") || "All");
   const [job, setJob] = useState(jobs.find(active));
   const [projectPath, setPath] = useState(project ? path : "");
   const [uploaded, setUploaded] = useState(photos.length);
@@ -304,8 +250,17 @@ function Studio({
   const root = "/shoot/" + project?.id + "/";
   const link = (f: Photo) => root + "edit?photo=" + encodeURIComponent(f.id);
   const photoId = new URLSearchParams(useLocation().search).get("photo");
-  const initialPhoto = photos.find((f) => f.selected)?.id;
-  const focus = items.find((f) => f.id === (photoId ?? initialPhoto)) || items[0];
+  const initialPhoto =
+    recall(path + "/focus") || photos.find((f) => f.selected)?.id;
+  useEffect(() => {
+    if (!project) return;
+    remember(path + "/filter", filter);
+    remember(path + "/grid", String(grid));
+    remember(path + "/collapsed/" + page, String(collapsed));
+    if (photoId) remember(path + "/focus", photoId);
+  }, [project, path, page, filter, grid, collapsed, photoId]);
+  const focus =
+    items.find((f) => f.id === (photoId ?? initialPhoto)) || items[0];
   async function run(label: string, fn: () => Promise<void>) {
     setBusy(label);
     setError("");
@@ -461,10 +416,14 @@ function Studio({
         ? f.selected
         : !f.selected && (f.metrics || f.override === false)),
   );
-  const review = visible.find((f) => f.id === photoId) || visible[0];
+  const review =
+    visible.find((f) => f.id === (photoId || initialPhoto)) || visible[0];
   const reviewLink = (f: Photo) =>
     root + "cull?photo=" + encodeURIComponent(f.id);
   const latest = job || jobs[0];
+  const pending =
+    page === "export" ? selected.filter((f) => draftPending(path, f)) : [];
+
   const working = job && active(job);
   return (
     <>
@@ -487,10 +446,12 @@ function Studio({
         )}
       {!working &&
         latest?.status === "succeeded" &&
-        (page === "export" || page === "cull") && (
+        !latest.download_url &&
+        latest.kind === "analysis" &&
+        page === "cull" &&
+        items.every((i) => i.metrics) && (
           <p className="complete" role="status">
-            <Check />{" "}
-            {latest.download_url ? "Export ready" : "Analysis complete"}
+            <Check /> Analysis complete
           </p>
         )}
       {busy && (
@@ -609,6 +570,7 @@ function Studio({
             onSubmit={(e) => {
               e.preventDefault();
               const d = Object.fromEntries(new FormData(e.currentTarget));
+              remember(path + "/mode", String(d.mode));
               run("Starting analysis", async () =>
                 setJob(
                   await request<Job>(path + "/analyze", {
@@ -662,7 +624,9 @@ function Studio({
             <label>
               <input type="checkbox" name="allow_ai" disabled={!health.ai} />{" "}
               {health.ai
-                ? "Allow Anthropic AI to receive up to 12 thumbnails, preferences and shoot settings for this analysis."
+                ? "Allow " +
+                  health.provider +
+                  " to receive up to 12 thumbnails, preferences and shoot settings for this analysis."
                 : "AI unavailable · Analysis runs locally"}
             </label>
             <label>
@@ -844,231 +808,38 @@ function Studio({
             </div>
             <div className={"studio" + (collapsed ? " collapsed" : "")}>
               <Editor
-                key={focus.id + JSON.stringify(focus.recipe)}
+                key={focus.id}
                 photo={focus}
                 styles={health.styles}
-                url={api + path + "/photos/" + focus.id + "/preview"}
-                save={(data) => patch(focus, "recipe", data)}
+                path={path}
+                ai={health.ai}
+                provider={health.provider}
+                selected={selected}
+                update={(changed) =>
+                  setItems((prev) =>
+                    prev.map((f) => changed.find((x) => x.id === f.id) ?? f),
+                  )
+                }
               />
               <Filmstrip photos={items} focus={focus} path={path} link={link} />
             </div>
           </>
         ) : (
-          <section className="panel">
-            <h2>{selected.length} selected photos</h2>
-            {!selected.length && (
-              <Link to={root + "cull"}>
-                Select photos in Cull to enable export
-              </Link>
-            )}
-            {["zip", ...(health.video ? ["video"] : [])].map((format) => (
-              <button
-                className="primary"
-                key={format}
-                disabled={!selected.length}
-                onClick={() =>
-                  run("Preparing export", async () =>
-                    setJob(await request<Job>(path + "/exports", { format })),
-                  )
-                }
-              >
-                {format === "zip" ? (
-                  <>
-                    <Archive />
-                    Full-resolution JPEGs · ZIP
-                  </>
-                ) : (
-                  <>
-                    <Film />
-                    30-second film · MP4
-                  </>
-                )}
-              </button>
-            ))}
-            <h2>Downloads</h2>
-            {jobs
-              .filter((j) => j.download_url)
-              .map((j) => (
-                <a
-                  className="download"
-                  key={j.id}
-                  href={origin + j.download_url}
-                >
-                  <Download />
-                  {j.kind} · {j.id.slice(0, 8)}
-                </a>
-              ))}
-            {!jobs.some((j) => j.download_url) && (
-              <p>No completed exports yet.</p>
-            )}
-          </section>
+          <Delivery
+            path={path}
+            jobs={jobs}
+            video={health.video}
+            selected={selected}
+            pending={pending}
+            begin={(fn) =>
+              run("Preparing export", async () => setJob(await fn()))
+            }
+          />
         )}
       </fieldset>
     </>
   );
 }
-function Editor({
-  photo,
-  styles,
-  url,
-  save,
-}: {
-  photo: Photo;
-  styles: string[];
-  url: string;
-  save: (data: unknown) => void;
-}) {
-  const [r, set] = useState(photo.recipe);
-  const [loaded, loadedCount] = useState(0);
-  const [failed, fail] = useState(false);
-  const previewProps = {
-    onLoad: () => loadedCount((n) => n + 1),
-    onError: () => fail(true),
-  };
-  const [zoom, zoomTo] = useState(false);
-  const [split, move] = useState(0);
-  return (
-    <>
-      <div className="canvas">
-        <div className="tools">
-          <button aria-pressed={split === 100} onClick={() => move(100)}>
-            Before
-          </button>
-          <button aria-pressed={split === 0} onClick={() => move(0)}>
-            After
-          </button>
-          <button aria-pressed={zoom} onClick={() => zoomTo(!zoom)}>
-            {zoom ? "Fit" : "100%"}
-          </button>
-          <button
-            className="ml-auto"
-            onClick={() => {
-              set(photo.recipe);
-              save({ reset: true });
-            }}
-          >
-            <RotateCcw /> Reset
-          </button>
-          <button className="primary" onClick={() => save(r)}>
-            Apply
-          </button>
-        </div>
-        <div className={zoom ? "viewport magnified" : "viewport"}>
-          <div
-            className="compare"
-            style={
-              zoom
-                ? {
-                    width: Math.round(
-                      photo.width *
-                        Math.min(1, 1600 / Math.max(photo.width, photo.height)),
-                    ),
-                    height: Math.round(
-                      photo.height *
-                        Math.min(1, 1600 / Math.max(photo.width, photo.height)),
-                    ),
-                  }
-                : undefined
-            }
-          >
-            {failed ? (
-              <p role="alert">Preview unavailable</p>
-            ) : (
-              loaded < 2 && <p role="status">Loading previews…</p>
-            )}
-            <img
-              {...previewProps}
-              src={url + "?variant=original"}
-              alt="Before"
-            />
-            <img
-              {...previewProps}
-              style={{ clipPath: "inset(0 0 0 " + split + "%)" }}
-              src={
-                url +
-                "?variant=edited&v=" +
-                encodeURIComponent(JSON.stringify(photo.recipe))
-              }
-              alt="After"
-            />
-            {split > 0 && <i style={{ left: split + "%" }} />}
-          </div>
-        </div>
-        <input
-          aria-label="Comparison position"
-          type="range"
-          value={split}
-          onChange={(e) => move(+e.target.value)}
-        />
-        <div className="flex justify-between">
-          <span>Before</span>
-          <span>After · Saved edits</span>
-        </div>
-      </div>
-      <section className="adjust">
-        <h3>
-          <SlidersHorizontal /> Style
-        </h3>
-        <select
-          aria-label="Style"
-          value={r.style}
-          onChange={(e) => set({ ...r, style: e.target.value })}
-        >
-          {styles.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-        <h3>Adjust</h3>
-        {(["exposure", "contrast", "saturation", "warmth"] as const).map(
-          (k) => (
-            <label key={k}>
-              {k} <output>{r[k].toFixed(2)}</output>
-              <input
-                type="range"
-                min={k === "exposure" ? -2 : k === "warmth" ? -1 : 0}
-                max={k === "warmth" ? 1 : 2}
-                step=".01"
-                value={r[k]}
-                onChange={(e) => set({ ...r, [k]: +e.target.value })}
-              />
-            </label>
-          ),
-        )}
-        <h3>Recipe</h3>
-        <button className="primary" onClick={() => save(r)}>
-          Apply edits
-        </button>
-        {photo.suggestion && (
-          <details>
-            <summary>Suggestion · {photo.suggestion.style}</summary>
-            <p>
-              {Object.entries(photo.suggestion)
-                .map(([k, v]) => k + " " + v)
-                .join(" · ")}
-            </p>
-            <button
-              onClick={() => {
-                set(photo.suggestion!);
-                save({ accept: true });
-              }}
-            >
-              Accept suggestion
-            </button>
-          </details>
-        )}
-        <button
-          onClick={() => {
-            set(photo.recipe);
-            save({ reset: true });
-          }}
-        >
-          Reset recipe
-        </button>
-      </section>
-    </>
-  );
-}
-
 function Filmstrip({
   photos,
   focus,
@@ -1168,10 +939,21 @@ function Inspector({
           <X />
         </button>
       </div>
-      <div className={zoom ? "loupe zoom" : "loupe"}>
+      <div
+        className={zoom ? "loupe zoom" : "loupe"}
+        onPointerDown={zoom ? pan : undefined}
+      >
         <img
           key={photo.id}
-          src={api + path + "/photos/" + photo.id + "/preview?variant=original"}
+          src={
+            api +
+            path +
+            "/photos/" +
+            photo.id +
+            "/preview?variant=original&full=" +
+            zoom
+          }
+          draggable={false}
           alt={photo.filename}
         />
       </div>
@@ -1199,6 +981,7 @@ function DeleteProject({ project }: { project: Project }) {
     setPending(true);
     try {
       await request<void>("/projects/" + project.id, undefined, "DELETE");
+      clearProject("/projects/" + project.id);
       ref.current?.close();
       await navigate("/", { replace: true });
     } catch (e) {

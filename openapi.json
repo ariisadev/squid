@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Afterflash",
-    "version": "1.0"
+    "title": "SQUID",
+    "version": "1.1"
   },
   "paths": {
     "/api/health": {
@@ -324,6 +324,16 @@
               "default": "edited",
               "title": "Variant"
             }
+          },
+          {
+            "name": "full",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Full"
+            }
           }
         ],
         "responses": {
@@ -331,6 +341,122 @@
             "description": "Successful Response",
             "content": {
               "image/jpeg": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Preview Draft",
+        "description": "Render a draft from this project's immutable original without saving it.",
+        "operationId": "preview_draft_api_projects__pid__photos__fid__preview_post",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "fid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Fid"
+            }
+          },
+          {
+            "name": "full",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Full"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Recipe"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{pid}/music": {
+      "post": {
+        "summary": "Upload Music",
+        "operationId": "upload_music_api_projects__pid__music_post",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_music_api_projects__pid__music_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Upload Music Api Projects  Pid  Music Post"
+                }
+              }
             }
           },
           "422": {
@@ -757,7 +883,60 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Photo"
+                  "$ref": "#/components/schemas/InstructionResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{pid}/grade": {
+      "patch": {
+        "summary": "Grade",
+        "operationId": "grade_api_projects__pid__grade_patch",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Grade"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Photo"
+                  },
+                  "title": "Response Grade Api Projects  Pid  Grade Patch"
                 }
               }
             }
@@ -853,6 +1032,21 @@
         ],
         "title": "Body_upload_api_projects__pid__photos_post"
       },
+      "Body_upload_music_api_projects__pid__music_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_music_api_projects__pid__music_post"
+      },
       "CreateProject": {
         "properties": {
           "name": {
@@ -870,6 +1064,44 @@
         ],
         "title": "CreateProject"
       },
+      "Crop": {
+        "properties": {
+          "left": {
+            "type": "number",
+            "exclusiveMaximum": 1.0,
+            "minimum": 0.0,
+            "title": "Left"
+          },
+          "top": {
+            "type": "number",
+            "exclusiveMaximum": 1.0,
+            "minimum": 0.0,
+            "title": "Top"
+          },
+          "right": {
+            "type": "number",
+            "maximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Right"
+          },
+          "bottom": {
+            "type": "number",
+            "maximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Bottom"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "left",
+          "top",
+          "right",
+          "bottom"
+        ],
+        "title": "Crop",
+        "description": "Normalized bounds after clockwise rotation and straightening."
+      },
       "Export": {
         "properties": {
           "format": {
@@ -879,6 +1111,77 @@
               "video"
             ],
             "title": "Format"
+          },
+          "duration": {
+            "type": "integer",
+            "enum": [
+              15,
+              30,
+              60
+            ],
+            "title": "Duration",
+            "default": 30
+          },
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "1920x1080",
+              "1080x1920",
+              "1080x1080",
+              "1280x720"
+            ],
+            "title": "Resolution",
+            "default": "1920x1080"
+          },
+          "fps": {
+            "type": "integer",
+            "enum": [
+              24,
+              30
+            ],
+            "title": "Fps",
+            "default": 30
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "cinematic",
+              "energetic",
+              "minimal",
+              "documentary"
+            ],
+            "title": "Style",
+            "default": "cinematic"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Title",
+            "default": ""
+          },
+          "subtitle": {
+            "type": "string",
+            "maxLength": 150,
+            "title": "Subtitle",
+            "default": ""
+          },
+          "closing": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Closing",
+            "default": ""
+          },
+          "music_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Music Id"
           }
         },
         "additionalProperties": false,
@@ -887,6 +1190,25 @@
           "format"
         ],
         "title": "Export"
+      },
+      "Grade": {
+        "properties": {
+          "selection_token": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Selection Token"
+          },
+          "adjustments": {
+            "$ref": "#/components/schemas/Recipe"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "selection_token",
+          "adjustments"
+        ],
+        "title": "Grade"
       },
       "HTTPValidationError": {
         "properties": {
@@ -916,6 +1238,10 @@
             "type": "boolean",
             "title": "Ai"
           },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
           "styles": {
             "items": {
               "type": "string",
@@ -937,6 +1263,7 @@
           "status",
           "video",
           "ai",
+          "provider",
           "styles"
         ],
         "title": "Health"
@@ -954,6 +1281,48 @@
             "type": "boolean",
             "title": "Allow Ai",
             "default": false
+          },
+          "recipe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recipe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recipe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/Turn"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "History"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "assisted",
+              "autonomous"
+            ],
+            "title": "Mode",
+            "default": "autonomous"
+          },
+          "batch": {
+            "type": "boolean",
+            "title": "Batch",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -962,6 +1331,161 @@
           "instruction"
         ],
         "title": "Instruction"
+      },
+      "InstructionResult": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height"
+          },
+          "captured_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captured At"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metrics"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
+          "selected": {
+            "type": "boolean",
+            "title": "Selected",
+            "default": false
+          },
+          "recommended": {
+            "type": "boolean",
+            "title": "Recommended",
+            "default": false
+          },
+          "override": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "recipe": {
+            "$ref": "#/components/schemas/Recipe"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recipe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "manual": {
+            "type": "boolean",
+            "title": "Manual",
+            "default": false
+          },
+          "revisions": {
+            "type": "integer",
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Revisions",
+            "default": 0
+          },
+          "proposed_recipe": {
+            "$ref": "#/components/schemas/Recipe"
+          },
+          "applied": {
+            "type": "boolean",
+            "title": "Applied"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "grade": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade"
+          },
+          "affected": {
+            "type": "integer",
+            "title": "Affected"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "filename",
+          "width",
+          "height",
+          "captured_at",
+          "proposed_recipe",
+          "applied",
+          "explanation",
+          "affected"
+        ],
+        "title": "InstructionResult"
       },
       "Job": {
         "properties": {
@@ -1030,6 +1554,23 @@
             },
             "type": "array",
             "title": "Warnings"
+          },
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current",
+            "default": false
+          },
+          "options": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
           }
         },
         "additionalProperties": false,
@@ -1241,6 +1782,97 @@
             "minimum": -1.0,
             "title": "Warmth",
             "default": 0
+          },
+          "tint": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Tint",
+            "default": 0
+          },
+          "highlights": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Highlights",
+            "default": 0
+          },
+          "shadows": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Shadows",
+            "default": 0
+          },
+          "whites": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Whites",
+            "default": 0
+          },
+          "blacks": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Blacks",
+            "default": 0
+          },
+          "sharpness": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Sharpness",
+            "default": 0
+          },
+          "denoise": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Denoise",
+            "default": 0
+          },
+          "rotation": {
+            "type": "integer",
+            "enum": [
+              0,
+              90,
+              180,
+              270
+            ],
+            "title": "Rotation",
+            "default": 0
+          },
+          "straighten": {
+            "type": "number",
+            "maximum": 15.0,
+            "minimum": -15.0,
+            "title": "Straighten",
+            "default": 0
+          },
+          "crop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Crop"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shadow_warmth": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Shadow Warmth",
+            "default": 0
+          },
+          "highlight_warmth": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Highlight Warmth",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -1289,6 +1921,107 @@
             "title": "Warmth",
             "default": 0
           },
+          "tint": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Tint",
+            "default": 0
+          },
+          "highlights": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Highlights",
+            "default": 0
+          },
+          "shadows": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Shadows",
+            "default": 0
+          },
+          "whites": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Whites",
+            "default": 0
+          },
+          "blacks": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Blacks",
+            "default": 0
+          },
+          "sharpness": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Sharpness",
+            "default": 0
+          },
+          "denoise": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Denoise",
+            "default": 0
+          },
+          "rotation": {
+            "type": "integer",
+            "enum": [
+              0,
+              90,
+              180,
+              270
+            ],
+            "title": "Rotation",
+            "default": 0
+          },
+          "straighten": {
+            "type": "number",
+            "maximum": 15.0,
+            "minimum": -15.0,
+            "title": "Straighten",
+            "default": 0
+          },
+          "crop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Crop"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shadow_warmth": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Shadow Warmth",
+            "default": 0
+          },
+          "highlight_warmth": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Highlight Warmth",
+            "default": 0
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recipe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reset": {
             "type": "boolean",
             "title": "Reset",
@@ -1324,6 +2057,27 @@
           "selected"
         ],
         "title": "Selection"
+      },
+      "Turn": {
+        "properties": {
+          "instruction": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Instruction"
+          },
+          "explanation": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Explanation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "instruction",
+          "explanation"
+        ],
+        "title": "Turn"
       },
       "ValidationError": {
         "properties": {

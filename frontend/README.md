@@ -1,75 +1,22 @@
-# React + TypeScript + Vite
+# SQUID studio
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Start the [local API](../backend/README.md) first. Use Node 24, then run these commands inside `frontend/`.
 
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm ci
+npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Open [the studio](http://127.0.0.1:5173). Set `VITE_API_ORIGIN` before starting Vite or building to change the default `http://127.0.0.1:8000`. Use the origin only, without /api. Keep provider credentials on the API server.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+The editor stores drafts, recent assistant exchanges and undo history per photo in this browser tab. Apply to save permanently. Reset restores the last saved recipe. Clear conversation removes the local exchange history. Comparing the same framing on each side isolates tone and detail adjustments. Use 100% to check sharpening and noise reduction on full-resolution pixels. Fit previews are downscaled.
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Regression checks
 
+Run `npm run lint` and `npm run build` inside this directory. The browser test requires free ports 5173 and 18000, Chromium, FFmpeg and a landscape PNG wider than 1600 px. Set CHROMIUM if the executable is outside PATH. Run from the repository root.
+
+```bash
+PYTHONPATH=. .venv/bin/python frontend/tests/run_studio.py /path/to/authorized-sample.png
 ```
+
+It creates a temporary studio, imports the sample twice, checks responsive layouts, draft pixels, filmstrip requests, pan, undo, redo, consent, follow-ups, grading, navigation, ZIP, a real MP4 with sound and stale downloads. Provider replies are mocked and no credentials are needed.

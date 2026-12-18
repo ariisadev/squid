@@ -1,6 +1,6 @@
-# Afterflash
+# SQUID
 
-Afterflash turns a folder of event photos into a curated, edited set of full-resolution JPEGs. It groups duplicates and bursts, balances image quality with visual variety and timing, then applies reversible edits. The photography workflow runs locally without an API key.
+SQUID turns a folder of event photos into a curated, edited set of full-resolution JPEGs. It groups duplicates and bursts, balances image quality with visual variety and timing, then applies reversible edits. The photography workflow runs locally without an API key.
 
 [API guide and examples](API.md) · [OpenAPI JSON](openapi.json) · [Backend configuration](backend/README.md)
 
@@ -9,14 +9,24 @@ Afterflash turns a folder of event photos into a curated, edited set of full-res
 The backend was tested on Linux with Python 3.14. Run these commands in Bash.
 
 ```bash
-git clone https://github.com/holyarii/hackathonproj.git
+git clone --branch integration/squid-linz https://github.com/holyarii/hackathonproj.git
 cd hackathonproj
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open [the interactive API](http://127.0.0.1:8000/docs) to try the workflow without a frontend. Check [health and capabilities](http://127.0.0.1:8000/api/health) to see whether optional Claude and video features are configured.
+In another terminal, open the repository and run the studio with Node 24.
+
+```bash
+cd frontend
+npm ci
+npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+Open [SQUID](http://127.0.0.1:5173). Start a **New Shoot**, import photos, and choose assisted analysis to review the recommendations. Keep or reject photos in Cull. In Edit, change a slider, compare the live rendering with Split and click **Apply**. The filmstrip remembers drafts in this tab. The photo assistant can preview a single edit or a common grade across selected photos with explicit provider consent. Autonomous instructions save immediately. Export a full-size ZIP or a titled MP4 with optional music. Earlier versions remain downloadable under previous snapshots.
+
+Open [the interactive API](http://127.0.0.1:8000/docs) to try the workflow without a frontend. Check [health and capabilities](http://127.0.0.1:8000/api/health) to see whether optional AI and video features are configured.
 
 Keep the server on loopback. This is a single-user service without authentication. Run one Uvicorn process per data directory.
 
@@ -54,25 +64,25 @@ For hands-on review, use `"mode": "assisted"` and `"auto_export": false`. Read `
 
 ## Frontend integration
 
-The frontend is developed separately. The API accepts local Vite requests from `http://localhost:5173` and `http://127.0.0.1:5173`. Use `http://127.0.0.1:8000/api` as the API base. The returned `download_url` already includes `/api`.
+Read the [studio guide](frontend/README.md) for browser tests and the VITE_API_ORIGIN setting. The API accepts local Vite requests from `http://localhost:5173` and `http://127.0.0.1:5173`. Use `http://127.0.0.1:8000/api` as the API base. The returned `download_url` already includes `/api`.
 
 - [API.md](API.md) includes multipart uploads, a JavaScript polling example, error responses and job states.
 - [openapi.json](openapi.json) is the checked-in OpenAPI 3.1 contract. The running server also exposes [its current schema](http://127.0.0.1:8000/openapi.json).
 
 ## Storage and optional features
 
-SQLite, original photographs, thumbnails, cached results and downloads live in the ignored `.afterflash/` directory. Set `AFTERFLASH_DATA` to a private absolute path to change it. Deleting a project removes its server copies and exports.
+SQLite, original photographs, thumbnails, cached results and downloads live in the ignored `.afterflash/` directory. Set `SQUID_DATA` (legacy `AFTERFLASH_DATA` also works) to a private absolute path to change it. Deleting a project removes its server copies and exports.
 
-Claude is opt-in. Configure `ANTHROPIC_API_KEY` only on the server. An analysis request with `allow_ai` enabled can send up to 12 thumbnail images and selection preferences to Anthropic. Local analysis remains available if Claude fails.
+The [server guide](backend/README.md) covers Anthropic and OpenAI-compatible vision providers and a single-image connection test. Consent is per request. Local analysis, manual adjustments and exports work without a key.
 
-The existing optional MP4 export requires FFmpeg and FFprobe with libx264, zoompan and xfade support. Photo curation and ZIP downloads work independently.
+The integrated [aftermovie engine](backend/aftermovie/README.md) needs FFmpeg and FFprobe. Choose cinematic, energetic, minimal or documentary pacing, a duration of 15, 30 or 60 seconds and a landscape, vertical or square frame. FFprobe verifies the result before publication.
 
 ## Tests
 
 Run from the repository root with the virtual environment installed.
 
 ```bash
-.venv/bin/python -m pytest -q backend/tests
+.venv/bin/python -m pytest -q backend/tests backend/aftermovie/tests
 ```
 
 Tests use temporary projects and mock paid API calls. See [the backend guide](backend/README.md) for runtime details and [the internal interfaces](backend/INTERFACES.md) for processing contracts.
