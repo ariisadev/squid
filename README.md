@@ -16,7 +16,7 @@ python3 -m venv .venv
 .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open [the interactive API](http://127.0.0.1:8000/docs) to try the workflow without a frontend. Check [health and capabilities](http://127.0.0.1:8000/api/health) to see whether optional Claude and video features are configured.
+Open [the interactive API](http://127.0.0.1:8000/docs) to try the workflow without a frontend. Check [health and capabilities](http://127.0.0.1:8000/api/health) to see whether optional video export is configured.
 
 Keep the server on loopback. This is a single-user service without authentication. Run one Uvicorn process per data directory.
 
@@ -37,7 +37,6 @@ In the interactive API, expand each operation, choose **Try it out**, fill in th
   "mode": "autonomous",
   "style": "natural",
   "preferences": "Prioritize candid reactions and group photos",
-  "allow_ai": false,
   "auto_export": true
 }
 ```
@@ -54,7 +53,15 @@ For hands-on review, use `"mode": "assisted"` and `"auto_export": false`. Read `
 
 ## Frontend integration
 
-The frontend is developed separately. The API accepts local Vite requests from `http://localhost:5173` and `http://127.0.0.1:5173`. Use `http://127.0.0.1:8000/api` as the API base. The returned `download_url` already includes `/api`.
+The frontend lives in `frontend/`. With the backend running on port 8000, start it in a second terminal, then open http://127.0.0.1:5173.
+
+```bash
+cd frontend
+npm ci
+npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+The API accepts local Vite requests from `http://localhost:5173` and `http://127.0.0.1:5173`. Use `http://127.0.0.1:8000/api` as the API base. The returned `download_url` already includes `/api`.
 
 - [API.md](API.md) includes multipart uploads, a JavaScript polling example, error responses and job states.
 - [openapi.json](openapi.json) is the checked-in OpenAPI 3.1 contract. The running server also exposes [its current schema](http://127.0.0.1:8000/openapi.json).
@@ -62,8 +69,6 @@ The frontend is developed separately. The API accepts local Vite requests from `
 ## Storage and optional features
 
 SQLite, original photographs, thumbnails, cached results and downloads live in the ignored `.afterflash/` directory. Set `AFTERFLASH_DATA` to a private absolute path to change it. Deleting a project removes its server copies and exports.
-
-Claude is opt-in. Configure `ANTHROPIC_API_KEY` only on the server. An analysis request with `allow_ai` enabled can send up to 12 thumbnail images and selection preferences to Anthropic. Local analysis remains available if Claude fails.
 
 The optional MP4 export requires FFmpeg and FFprobe with libx264. It is rendered by [the aftermovie engine](backend/aftermovie/README.md), which also works on its own from the command line. Photo curation and ZIP downloads work independently.
 

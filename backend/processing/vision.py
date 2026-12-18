@@ -1,6 +1,5 @@
 """Deterministic thumbnail analysis and event photo selection."""
 
-from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from math import ceil, log
@@ -11,7 +10,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
-from backend.contracts import Analysis, Decision, Frame, Insight, Progress
+from backend.contracts import Analysis, Decision, Frame, Progress
 
 
 _BURST_SECONDS = 4
@@ -229,8 +228,7 @@ def _select(
 
 
 def curate(
-    frames: list[Frame], options: Analysis,
-    insights: dict[str, Insight] | Callable[[list[Frame]], dict[str, Insight]], progress: Progress,
+    frames: list[Frame], options: Analysis, progress: Progress,
 ) -> dict[str, Decision]:
     """Score chronological thumbnails and recommend a varied set of event moments."""
     progress("analyze", 0)
@@ -255,43 +253,19 @@ def curate(
     times = np.array([_capture_time(frame.captured_at) for frame in frames])
     timeline = _timeline(times)
     groups, distances, relationships = _group(frames, photos, times, progress)
-    # Spend the semantic budget after grouping. Show Claude the strongest
-    # eligible member of each burst, never a manually rejected frame.
-    if callable(insights):
-        representatives = {}
-        for index, group in enumerate(groups):
-            if frames[index].override is False:
-                continue
-            best = representatives.get(group)
-            if best is None or photos[index].quality > photos[best].quality:
-                representatives[group] = index
-        sample = [frames[i] for i in sorted(representatives.values())]
-        insights = insights(sample) if options.allow_ai and sample else {}
     scores = []
     labels = []
-    moments = []
     for index, (frame, photo) in enumerate(zip(frames, photos)):
         neighborhood = slice(max(0, index - 4), index + 5)
         neighbors = groups[neighborhood] != groups[index]
         local_distances = distances[index, neighborhood][neighbors]
         novelty = min(1, float(np.median(local_distances)) * 1.5) if local_distances.size else 0.5
         significance = 0.47 * novelty + 0.37 * photo.contrast + 0.16 * photo.color
-        insight = insights.get(frame.id) if options.allow_ai else None
-        if insight:
-            significance = 0.36 * significance + 0.64 * insight.significance
         preference, label = _preference_score(photo, timeline[index], preferences)
         scores.append((significance, preference))
         labels.append(label)
-        moments.append(insight.moment.strip() if insight else "")
     scores = np.asarray(scores)
     priority = 0.57 * np.array([photo.quality for photo in photos]) + 0.23 * scores[:, 0] + 0.23 * scores[:, 1]
-    # Repeated labels from the semantic sample indicate another view of the
-    # same action. Keep its actual visual distance for local-only photos.
-    for index, moment in enumerate(moments):
-        if moment:
-            for other in range(index):
-                if moments[other].casefold() == moment.casefold():
-                    distances[index, other] = distances[other, index] = min(distances[index, other], 0.06)
     selected, varied = _select(frames, groups, distances, timeline, priority, options, progress)
 
     # A user can clear a manual keep/reject after a new analysis. Retain the
@@ -349,8 +323,6 @@ def curate(
                 reasons.append("Limited sharp detail")
             else:
                 reasons.append("Outside the selection target")
-        if moments[index]:
-            reasons.append(moments[index])
         decisions[frame.id] = Decision(metrics, frames[groups[index]].id, index in selected, reasons,
                                        index in unforced if frame.override is not None else None)
     return decisions

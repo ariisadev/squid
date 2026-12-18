@@ -11,7 +11,6 @@ from fastapi import HTTPException
 
 from .contracts import Analysis, Film, Job, Recipe, Record
 from .database import Store, uid
-from .intelligence import claude
 from .processing import media, vision
 
 
@@ -125,7 +124,7 @@ class Runner:
             records.sort(key=lambda r: (r.captured_at is None, r.captured_at or ""))
             warnings = []
             if options:
-                warnings = self._analyze(records, options, update)
+                self._analyze(records, options, update)
             deliver = not options or options.auto_export
             selected = [r for r in records if r.selected]
             if deliver and not selected:
@@ -166,13 +165,6 @@ class Runner:
 
     def _analyze(self, records: list[Record], options: Analysis, update):
         frames = [self.store.frame(r) for r in records]
-        insights, warnings = {}, []
-        def resolve(sample):
-            nonlocal insights, warnings
-            update("select", 43)
-            insights, warnings = claude.understand(sample, options, frames[0].original.parent / "cache")
-            return insights
-
         phases = {"analyze": (5, 28), "group": (33, 10), "select": (43, 7)}
 
         def progress(stage, fraction):
@@ -180,7 +172,7 @@ class Runner:
             update(stage, base + span * fraction)
 
         update("analyze", 5)
-        decisions = vision.curate(frames, options, resolve, progress)
+        decisions = vision.curate(frames, options, progress)
         end = 80 if options.auto_export else 99
         for i, (record, frame) in enumerate(zip(records, frames)):
             def editing(stage, fraction):
@@ -193,16 +185,11 @@ class Runner:
             record.reasons = decision.reasons
             record.recommended = decision.recommended if decision.unforced is None else decision.unforced
             record.selected = record.override if record.override is not None else record.recommended
-            insight = insights.get(frame.id)
-            style = options.style
-            if insight and insight.style and "style" not in options.model_fields_set:
-                style = insight.style
             editing("edit", 0)
-            record.suggestion, record.revisions = media.suggest(frame, style, editing)
+            record.suggestion, record.revisions = media.suggest(frame, options.style, editing)
             record.automatic = record.suggestion if options.mode == "autonomous" else Recipe()
             if not record.manual:
                 record.recipe = record.automatic
-        return warnings
 
     def _zip(self, records: list[Record], path: Path, progress):
         with ZipFile(path, "x", allowZip64=True) as archive:

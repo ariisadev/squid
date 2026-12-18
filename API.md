@@ -28,7 +28,6 @@ Use http://127.0.0.1:8000/api from React + Vite. CORS allows http://localhost:51
 | POST /jobs/J/cancel | — | 200 Job, cooperative cancellation |
 | PATCH /projects/P/photos/F/selection | {"selected":true} to keep, false to reject, null to clear | 200 Photo |
 | PATCH /projects/P/photos/F/recipe | partial Recipe or {"reset":true} | 200 Photo |
-| POST /projects/P/photos/F/instruct | {"instruction":"Warm the shadows","allow_ai":true} | 200 Photo with validated adjustments, requires configured AI |
 | POST /projects/P/exports | {"format":"zip"} or {"format":"video"} with optional film fields, see below | 202 Job, snapshot of current selected photos |
 | GET /jobs/J/download | — | 200 application/zip or video/mp4 after success |
 
@@ -37,7 +36,7 @@ Use http://127.0.0.1:8000/api from React + Vite. CORS allows http://localhost:51
 Example health on a local machine with video support and no key
 
 ```json
-{"status":"ok","video":true,"ai":false,"styles":["natural","cinematic","vibrant","editorial","monochrome"],"video_styles":["cinematic","energetic","minimal","documentary"]}
+{"status":"ok","video":true,"styles":["natural","cinematic","vibrant","editorial","monochrome"],"video_styles":["cinematic","energetic","minimal","documentary"]}
 ```
 
 Project after upload
@@ -46,10 +45,10 @@ Project after upload
 {"id":"p1","name":"Linz opening night","created_at":"2026-12-18T16:30:00Z","photo_count":36}
 ```
 
-Analysis request with all fields shown. Defaults are autonomous, natural, null target (automatic), empty preferences, local only and no auto export. Use target_count 1–500. Preferences up to 500 characters. Assisted mode recommends photos and recipes, leaving new automatic edits unapplied until accepted. Manual overrides survive analysis. Enabling allow_ai consents to sending a limited sample of thumbnails and preferences to Anthropic for this request. A missing key or failed call falls back to local analysis.
+Analysis request with all fields shown. Defaults are autonomous, natural, null target (automatic), empty preferences, no auto export. Use target_count 1–500. Preferences up to 500 characters. Assisted mode recommends photos and recipes, leaving new automatic edits unapplied until accepted. Manual overrides survive analysis.
 
 ```json
-{"mode":"autonomous","style":"cinematic","target_count":12,"preferences":"Prioritize candid reactions and the stage","allow_ai":false,"auto_export":true}
+{"mode":"autonomous","style":"cinematic","target_count":12,"preferences":"Prioritize candid reactions and the stage","auto_export":true}
 ```
 
 Analysis job in progress. Status is queued, running, cancelling, cancelled, failed or succeeded. Stage is queued, inspect, analyze, group, select, edit, evaluate, revise, export or done. Progress is an integer percent. Terminal jobs are cancelled, failed and succeeded. Error and download_url are nullable. Download URLs include /api. Warnings describe degraded features.
@@ -78,11 +77,11 @@ Errors have a JSON detail string, e.g. `{"detail":"Project not found"}`. Invalid
 
 - Keep each multipart request under **256 MiB including boundaries**. Send up to 50 files at once, up to 500 per project. Maximum side length 32,768 pixels. Animated images are rejected. Validation uses decoded content regardless of extension. The server allows two concurrent uploads. Wait for one batch to finish before adding another to the same project.
 - GET photos returns upload order. For chronological display sort by captured_at, then original position, putting missing dates last. The export follows this ordering. The neutral recipe is natural, 0 EV, contrast 1, saturation 1, warmth 0. Style controls are relative to the named look. A suggestion is null before analysis.
-- Without a target, aim for half the distinct eligible groups, rounded up, capped at 36. A target includes pinned keeps. Duplicates, bursts or rejects may reduce the result. Manual keeps can exceed the target. Clearing an override restores that photo's automatic recommendation. Rerun analysis to rebalance the whole set. Reasons describe the last analysis. Metrics can include significance and preference. Local preferences include warm or cool tones, candids, groups, sharp detail, portrait orientation, opening and finale. Semantic labels require opt-in AI.
+- Without a target, aim for half the distinct eligible groups, rounded up, capped at 36. A target includes pinned keeps. Duplicates, bursts or rejects may reduce the result. Manual keeps can exceed the target. Clearing an override restores that photo's automatic recommendation. Rerun analysis to rebalance the whole set. Reasons describe the last analysis. Metrics can include significance and preference. Local preferences include warm or cool tones, candids, groups, sharp detail, portrait orientation, opening and finale.
 - An analysis auto_export produces ZIP. Explicit exports accept already-selected photos, including manual selections. Assisted mode uses suggested selection flags but keeps automatic recipes neutral until accepted. Edits and exports use the active recipe. Older downloads remain snapshots until project deletion. Video runs at 30 fps. When more photos are selected than the film has time for, it samples them evenly, covering the start and end, and adds a job warning with the count. With few photos, each gets several consecutive shots. Allow a few minutes: a 30-second film can take longer than a minute to render, and other jobs wait meanwhile.
 - One worker serves up to eight outstanding jobs across projects. Stage can repeat per photo. Terminal status determines completion. A queued cancellation releases its slot immediately. An active one takes effect at the next processing boundary. Calling cancel on a terminal job returns it unchanged. No analysis changes are published on failure or cancellation.
-- A 403 means missing AI consent or disallowed browser origin. AI capability reflects a configured key. Analysis sends at most 12 evenly sampled thumbnails (≤384 px) from distinct eligible groups with preferences, style, target and count. If style is omitted, validated AI suggestions can guide styling. Instruction sends one thumbnail with the active recipe and instruction, and applies a validated manual recipe. Both require allow_ai on every request, including cache hits. Server permits 12 uncached calls per rolling minute. No keys belong in Vite.
-- Render filenames, preferences and AI-supplied reasons as plain text. Use /docs to try calls. GET /openapi.json is the machine-readable contract.
+- A 403 means a disallowed browser origin.
+- Render filenames, preferences and reasons as plain text. Use /docs to try calls. GET /openapi.json is the machine-readable contract.
 
 ### React + Vite upload and poll example
 

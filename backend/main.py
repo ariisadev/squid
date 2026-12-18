@@ -13,11 +13,10 @@ from starlette.datastructures import Headers
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .contracts import (
-    Analysis, CreateProject, Export, Instruction, Job, Photo, Project, Recipe,
+    Analysis, CreateProject, Export, Job, Photo, Project, Recipe,
     RecipeChange, Selection, Style, VideoStyle, Health,
 )
 from .database import Store
-from .intelligence import claude
 from .jobs import Runner
 from .processing import media
 from .uploads import ingest
@@ -86,7 +85,7 @@ def create_app(root: Path | None = None) -> FastAPI:
 
     @api.get("/health")
     def health() -> Health:
-        return dict(status="ok", video=media.video_available(), ai=claude.available(),
+        return dict(status="ok", video=media.video_available(),
                     styles=list(get_args(Style)), video_styles=list(get_args(VideoStyle)))
 
     @api.post("/projects", status_code=201)
@@ -190,23 +189,6 @@ def create_app(root: Path | None = None) -> FastAPI:
             else:
                 record.recipe = Recipe(**(record.recipe.model_dump() | changes))
             record.manual = not body.reset
-            with store.connection(True) as db:
-                store.save(db, [record])
-            return record
-
-    @api.post(photo + "/instruct", response_model=Photo)
-    def instruct(pid: str, fid: str, body: Instruction):
-        if not body.allow_ai:
-            raise HTTPException(403, "Explicit AI consent required")
-        with runner.mutation(pid):
-            record = store.record(pid, fid)
-            frame = store.frame(record)
-            try:
-                record.recipe = claude.instruct(frame, record.recipe, body.instruction,
-                                                frame.original.parent / "cache", body.allow_ai)
-            except claude.AIUnavailable:
-                raise HTTPException(503, "AI editing unavailable. Use manual adjustments.") from None
-            record.manual = True
             with store.connection(True) as db:
                 store.save(db, [record])
             return record

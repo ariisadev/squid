@@ -28,8 +28,7 @@ def photograph(color="navy", *, oriented=False):
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+def client(tmp_path):
     with TestClient(create_app(tmp_path / "data")) as api:
         yield api
 
@@ -149,19 +148,11 @@ def test_invalid_uploads_and_paths_are_safe(client, tmp_path):
     assert client.get("/api/jobs/missing/download").status_code == 404
 
 
-def test_disabled_ai_and_prerequisites(client):
-    assert client.get("/api/health").json()["ai"] is False
+def test_prerequisites(client):
     path = project(client)
     assert client.post(path + "/analyze", json={}).status_code == 409
-    photo = upload(client, path, ("one.jpg", photograph()))[0]
-    photo_path = path + "/photos/" + photo["id"]
+    upload(client, path, ("one.jpg", photograph()))
     assert client.post(path + "/exports", json={"format": "zip"}).status_code == 409
-    assert client.post(photo_path + "/instruct", json={"instruction": "Warm shadows"}).status_code == 403
-    assert client.post(photo_path + "/instruct", json={
-        "instruction": "Warm shadows", "allow_ai": True
-    }).status_code == 503
-    job = finish(client, client.post(path + "/analyze", json={"allow_ai": True}))
-    assert job["warnings"]
 
 
 def test_cancel_and_busy_project(client, monkeypatch):

@@ -27,7 +27,6 @@ class Analysis(StrictModel):
     style: Style = "natural"
     target_count: int | None = Field(None, ge=1, le=500)
     preferences: str = Field("", max_length=500)
-    allow_ai: bool = False
     auto_export: bool = False
 
 
@@ -39,12 +38,6 @@ class Frame:
     captured_at: str | None
     digest: str
     override: bool | None
-
-
-class Insight(StrictModel):
-    significance: float = Field(ge=0, le=1)
-    moment: str = Field(max_length=100)
-    style: Style | None = None
 
 
 @dataclass
@@ -131,11 +124,6 @@ class Export(Film):
         return self
 
 
-class Instruction(StrictModel):
-    instruction: str = Field(min_length=1, max_length=500, pattern=r"\S")
-    allow_ai: bool = False
-
-
 class RecipeChange(Recipe):
     reset: bool = False
     accept: bool = False
@@ -144,6 +132,5 @@ class RecipeChange(Recipe):
 class Health(StrictModel):
     status: Literal["ok"]
     video: bool
-    ai: bool
     styles: list[Style]
     video_styles: list[VideoStyle]

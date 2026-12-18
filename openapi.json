@@ -716,64 +716,6 @@
           }
         }
       }
-    },
-    "/api/projects/{pid}/photos/{fid}/instruct": {
-      "post": {
-        "summary": "Instruct",
-        "operationId": "instruct_api_projects__pid__photos__fid__instruct_post",
-        "parameters": [
-          {
-            "name": "pid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Pid"
-            }
-          },
-          {
-            "name": "fid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Fid"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Instruction"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Photo"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
     }
   },
   "components": {
@@ -819,11 +761,6 @@
             "maxLength": 500,
             "title": "Preferences",
             "default": ""
-          },
-          "allow_ai": {
-            "type": "boolean",
-            "title": "Allow Ai",
-            "default": false
           },
           "auto_export": {
             "type": "boolean",
@@ -982,10 +919,6 @@
             "type": "boolean",
             "title": "Video"
           },
-          "ai": {
-            "type": "boolean",
-            "title": "Ai"
-          },
           "styles": {
             "items": {
               "type": "string",
@@ -1019,33 +952,10 @@
         "required": [
           "status",
           "video",
-          "ai",
           "styles",
           "video_styles"
         ],
         "title": "Health"
-      },
-      "Instruction": {
-        "properties": {
-          "instruction": {
-            "type": "string",
-            "maxLength": 500,
-            "minLength": 1,
-            "pattern": "\\S",
-            "title": "Instruction"
-          },
-          "allow_ai": {
-            "type": "boolean",
-            "title": "Allow Ai",
-            "default": false
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "instruction"
-        ],
-        "title": "Instruction"
       },
       "Job": {
         "properties": {

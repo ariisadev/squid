@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFilter
 
-from backend.contracts import Analysis, Frame, Insight
+from backend.contracts import Analysis, Frame
 from backend.processing.vision import curate
 
 
@@ -28,7 +28,7 @@ def _frame(tmp_path, name, image, captured_at=None, override=None, **save_option
 
 
 def _curate(frames, target=1, **options):
-    return curate(frames, Analysis(target_count=target, **options), {}, lambda *_: None)
+    return curate(frames, Analysis(target_count=target, **options), lambda *_: None)
 
 
 def test_quality_prefers_sharp_and_exposed(tmp_path):
@@ -107,24 +107,14 @@ def test_manual_keeps_survive_target_and_rejected_anchor_can_be_replaced(tmp_pat
     assert decisions[alternate.id].group == rejected.id
 
 
-def test_local_preferences_and_opt_in_insight_affect_selection(tmp_path):
+def test_local_preferences_affect_selection(tmp_path):
     gray = np.asarray(_scene(51).convert("L"), dtype=np.int16)
     warm = Image.fromarray(np.stack([gray + 50, gray, gray - 50], axis=2).clip(0, 255).astype(np.uint8))
     cool = Image.fromarray(np.asarray(warm)[..., ::-1])
     frames = [_frame(tmp_path, "warm", warm), _frame(tmp_path, "cool", cool)]
-    insights = {
-        "warm": Insight(significance=0.01, moment="Room before the performance"),
-        "cool": Insight(significance=0.99, moment="Headliner's entrance"),
-    }
-    local = curate(frames, Analysis(target_count=1, preferences="Prefer warm tones"), insights, lambda *_: None)
+    local = curate(frames, Analysis(target_count=1, preferences="Prefer warm tones"), lambda *_: None)
     assert local["warm"].recommended
     assert "Preference match for warm tones" in local["warm"].reasons
-    assert insights["warm"].moment not in local["warm"].reasons
-
-    informed = curate(frames, Analysis(target_count=1, allow_ai=True), insights, lambda *_: None)
-    assert informed["cool"].recommended
-    assert insights["cool"].moment in informed["cool"].reasons
-    assert informed["cool"].metrics["significance"] > local["cool"].metrics["significance"]
 
 
 @pytest.mark.parametrize("cancel_stage", ["analyze", "group", "select"])
@@ -141,7 +131,7 @@ def test_progress_is_monotonic_and_propagates_cancellation(tmp_path, cancel_stag
             raise Cancelled
 
     with pytest.raises(Cancelled):
-        curate([frame], Analysis(), {}, progress)
+        curate([frame], Analysis(), progress)
 
     stages = ["analyze", "group", "select"]
     assert calls == [(stage, fraction) for stage in stages[:stages.index(cancel_stage) + 1] for fraction in (0, 1)]
@@ -149,20 +139,5 @@ def test_progress_is_monotonic_and_propagates_cancellation(tmp_path, cancel_stag
 
 def test_empty_batch_reports_complete_stages():
     calls = []
-    assert curate([], Analysis(), {}, lambda *args: calls.append(args)) == {}
+    assert curate([], Analysis(), lambda *args: calls.append(args)) == {}
     assert calls == [(stage, fraction) for stage in ("analyze", "group", "select") for fraction in (0, 1)]
-
-
-def test_semantic_sample_follows_grouping_and_skips_rejected_photos(tmp_path):
-    a = _frame(tmp_path, "one", _scene(31))
-    b = replace(a, id="twin")
-    c = _frame(tmp_path, "declined", _scene(9), override=False)
-    calls = []
-
-    def resolve(frames):
-        calls.append([f.id for f in frames])
-        return {}
-
-    for consent in (False, True):
-        curate([a, b, c], Analysis(allow_ai=consent), resolve, lambda *_: None)
-    assert calls == [["one"]]
