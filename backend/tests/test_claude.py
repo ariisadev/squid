@@ -389,3 +389,33 @@ def test_compatible_vision_and_edit(tmp_path, editable_photo, anthropic, monkeyp
     monkeypatch.setenv("OPENAI_BASE_URL", "http://insecure.test")
     assert not claude.available()
     assert len(calls) == 2
+
+
+def test_astra_responses_analysis_and_edit(tmp_path, editable_photo, anthropic, monkeypatch):
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+    monkeypatch.setenv("OPENAI_MODEL", "gpt-6.3-astra")
+    monkeypatch.setenv("OPENAI_API_KEY", "mock-astra")
+
+    def handler(req):
+        assert str(req.url) == "https://api.openai.com/v1/responses"
+        assert req.headers["authorization"] == "Bearer mock-astra"
+        body = json.loads(req.content)
+        assert not body["store"] and not body["parallel_tool_calls"]
+        assert body["reasoning"] == {"effort": "low"}
+        assert any(p["type"] == "input_image" and p["image_url"].startswith("data:image/jpeg;")
+                   for p in body["input"][0]["content"])
+        name = body["tool_choice"]["name"]
+        assert name == body["tools"][0]["name"]
+        args = ({"photos": [{"number": 1, "moment": "Sky", "significance": .8, "style": "natural"}]}
+                if name == "describe_photos" else proposal([{"control": "shadows", "value": .3}]))
+        call = {"type": "function_call", "name": name, "arguments": json.dumps(args)}
+        return httpx.Response(200, json={"status": "completed", "output": [{"type": "reasoning"}, call]})
+
+    calls = anthropic(handler)
+    result, warnings = claude.understand([editable_photo], Analysis(allow_ai=True), tmp_path)
+    assert not warnings and result[editable_photo.id].moment == "Sky"
+    assert claude.instruct(editable_photo, Recipe(), "Lift shadows", tmp_path, True).shadows == .3
+    assert len(calls) == 2
+    for reply in [{"status": "incomplete", "output": []}, {"status": "completed", "output": []}]:
+        with pytest.raises(ValueError):
+            claude.compatible.unpack(reply, "update_recipe")

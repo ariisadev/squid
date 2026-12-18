@@ -1,4 +1,4 @@
-"""Optional server-only OpenAI-compatible chat completions transport."""
+"""Server-only Responses and OpenAI-compatible Chat Completions transports."""
 import json
 import os
 from urllib.parse import urlsplit
@@ -26,6 +26,10 @@ def configured() -> bool:
         return False
 
 
+def uses_responses() -> bool:
+    return os.environ.get("OPENAI_MODEL", "").strip() == "gpt-6.3-astra"
+
+
 def payload(request: dict) -> dict:
     tool = request["tools"][0]
     content = []
@@ -37,8 +41,27 @@ def payload(request: dict) -> dict:
             content.append(block)
     function = {"name": tool["name"], "description": tool["description"],
                 "parameters": tool["input_schema"]}
+    model = os.environ["OPENAI_MODEL"].strip()
+    if uses_responses():
+        # Astra requires Responses for function tools with reasoning enabled.
+        inputs = [
+            {"type": "input_image", "image_url": part["image_url"]["url"]}
+            if part["type"] == "image_url" else {"type": "input_text", "text": part["text"]}
+            for part in content
+        ]
+        return {
+            "model": model,
+            "store": False,
+            "reasoning": {"effort": "low"},
+            "instructions": request["system"],
+            "input": [{"role": "user", "content": inputs}],
+            "tools": [{"type": "function", **function, "strict": False}],
+            "tool_choice": {"type": "function", "name": tool["name"]},
+            "parallel_tool_calls": False,
+            "max_output_tokens": max(2048, request["max_tokens"]),
+        }
     return {
-        "model": os.environ["OPENAI_MODEL"].strip(),
+        "model": model,
         "messages": [{"role": "system", "content": request["system"]},
                      {"role": "user", "content": content}],
         "tools": [{"type": "function", "function": function}],
@@ -49,14 +72,22 @@ def payload(request: dict) -> dict:
 
 def unpack(reply: dict, name: str) -> dict:
     try:
-        choice, = reply["choices"]
-        if choice["finish_reason"] not in ("tool_calls", "stop"):
-            raise ValueError
-        call, = choice["message"]["tool_calls"]
-        function = call["function"]
-        if call["type"] != "function" or function["name"] != name:
-            raise ValueError
-        args = json.loads(function["arguments"])
+        if uses_responses():
+            if reply["status"] != "completed":
+                raise ValueError
+            call, = [item for item in reply["output"] if item["type"] == "function_call"]
+            if call["name"] != name or call.get("status", "completed") != "completed":
+                raise ValueError
+            args = json.loads(call["arguments"])
+        else:
+            choice, = reply["choices"]
+            if choice["finish_reason"] not in ("tool_calls", "stop"):
+                raise ValueError
+            call, = choice["message"]["tool_calls"]
+            function = call["function"]
+            if call["type"] != "function" or function["name"] != name:
+                raise ValueError
+            args = json.loads(function["arguments"])
     except (ValueError, KeyError, TypeError):
         raise ValueError("Invalid completion") from None
     return {"stop_reason": "tool_use", "content": [

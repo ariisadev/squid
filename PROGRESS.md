@@ -16,6 +16,6 @@
 
 ## Remaining limits
 
-- Provider responses were mocked. The event base URL, key and supported models are pending. Run the authorized sample check in backend/README.md when supplied.
+- Live Astra analysis passed with one metadata-free landscape thumbnail through the Responses API. The provider suite passed 33 tests. Instruction and batch editing were verified with mocked replies only.
 - Local single-process studio. Video cancellation uses POSIX process groups. Draft recovery is per browser tab. Apply before closing the tab.
 - Added RAW import via LibRaw with immutable source and lossless 8-bit working copy, plus server-only .env loading. The focused API, studio and provider run passed 46 tests. Corrupt input used the real decoder. The successful RAW development test used mocked sensor data because no camera sample was supplied.

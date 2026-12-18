@@ -349,7 +349,7 @@ def _request_tool(
 
     url = _API_URL
     if compatible.enabled():
-        url = compatible.endpoint() + "/chat/completions"
+        url = compatible.endpoint() + ("/responses" if compatible.uses_responses() else "/chat/completions")
         request = compatible.payload(request)
     body = json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(body) > _MAX_REQUEST_BYTES:
