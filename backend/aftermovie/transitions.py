@@ -80,9 +80,9 @@ def whip(a, b, p, direction=1):
 
 
 def glow(a, b, p, direction=1):
-    """Dissolve through a warm bloom. Kept well below a full white flash."""
+    """Dissolve through a neutral bloom, kept well below a full white flash."""
     amount = 70 * math.sin(math.pi * p) ** 2
-    return cv2.add(_mix(a, b, smoothstep(p)), (amount * 0.7, amount * 0.9, amount, 0))
+    return cv2.add(_mix(a, b, smoothstep(p)), (amount, amount, amount, 0))
 
 
 TRANSITIONS = {

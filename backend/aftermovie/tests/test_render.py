@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from .. import audio
+from .. import renderer
 from ..renderer import find_tool, generate_aftermovie, probe_video
 from .samples import write_music, write_photos
 
@@ -103,3 +104,53 @@ def test_failures_leave_nothing_behind(photos, tmp_path):
     result = generate_aftermovie([str(bad)], str(out), 5)
     assert not result["success"] and "photographs" in result["error"]
     assert not out.exists()
+
+
+class Stop(BrokenPipeError):
+    """Deliberately a type the encoder also handles: it must still get out."""
+
+
+@pytest.mark.parametrize("moment", [0.0, 0.03, 0.06, 0.1, 0.5, 0.96, 0.98, 1.0])
+def test_callback_can_cancel_at_any_point(photos, tmp_path, monkeypatch, moment):
+    music, out = str(tmp_path / "music.wav"), tmp_path / "film.mp4"
+    write_music(music, 6, 120)
+    out.write_bytes(b"previous film")
+    started = []
+    popen = subprocess.Popen
+
+    def recording(*args, **kwargs):
+        started.append(popen(*args, **kwargs))
+        return started[-1]
+
+    monkeypatch.setattr(renderer.subprocess, "Popen", recording)
+    error = Stop("cancelled")
+
+    def cancel(fraction, stage):
+        if fraction >= moment:
+            raise error
+
+    with pytest.raises(Stop) as caught:
+        generate_aftermovie(photos, str(out), 5, "426x240", 24, music, progress_callback=cancel)
+    assert caught.value is error
+    assert out.read_bytes() == b"previous film"
+    assert sorted(os.listdir(tmp_path)) == ["film.mp4", "music.wav"]
+    assert all(process.poll() is not None for process in started)
+
+
+def test_stuck_encoder_is_stopped(tmp_path):
+    frames = (np.zeros((240, 426, 3), np.uint8) for _ in range(100))
+    with pytest.raises(renderer.AftermovieError, match="time limit"):
+        renderer.encode(["sleep", "60"], frames, 100, str(tmp_path / "log"), lambda *_: None, 0.5)
+
+
+def test_edited_photos_keep_their_colours(tmp_path):
+    from PIL import Image
+    Image.new("RGB", (640, 360), (170, 90, 60)).save(tmp_path / "flat.png")
+    out = str(tmp_path / "film.mp4")
+    assert generate_aftermovie([str(tmp_path / "flat.png")], out, 5, "640x360", 24,
+                               colour_grade=False)["success"]
+    raw = subprocess.run([find_tool("ffmpeg"), "-v", "error", "-ss", "2", "-i", out, "-frames:v", "1",
+                          "-vf", "scale=in_color_matrix=bt709:out_range=pc,format=rgb24",
+                          "-f", "rawvideo", "-"], capture_output=True).stdout
+    centre = np.frombuffer(raw, np.uint8).reshape(360, 640, 3)[180, 320]
+    assert np.abs(centre.astype(int) - (170, 90, 60)).max() <= 4

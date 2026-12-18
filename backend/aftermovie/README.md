@@ -1,7 +1,7 @@
 # Aftermovie engine
 
 Turns an ordered set of event photographs into a cinematic MP4 recap. It has no
-dependency on the rest of the backend and uses no paid or online services.
+dependency on the rest of the backend, which calls it for video exports, and uses no paid or online services.
 
 ## Setup
 
@@ -29,11 +29,16 @@ result = generate_aftermovie(
     closing="Thank you",
     font_path=None,
     seed=0,                      # change for a different edit of the same photos
+    colour_grade=True,           # False if the photos have already been edited
 )
 ```
 
 The call blocks until the film is finished, so run it in a worker process or
 thread. It does not raise for bad input or failed renders: check `success`.
+
+To cancel, raise any exception from `progress_callback`. FFmpeg is stopped,
+temporary files are removed, an existing output is kept, and that exception
+reaches the caller.
 
 | Key | Meaning |
 | --- | --- |
@@ -62,8 +67,8 @@ Progress goes to stderr, the result as JSON to stdout; exit status is 1 on failu
   fit whole; wide ones overfill slightly. Photos are never stretched. Camera
   moves can crop slightly more.
 - **Pacing.** Shot length follows the style and the number of photos. With too
-  many photos an even selection is used; with too few, they are shown again with
-  different camera moves.
+  many photos an even selection is used; with too few, each gets several
+  consecutive shots with different camera moves. Order is always preserved.
 - **Music.** Cuts move to nearby beats when a steady pulse is found, otherwise
   natural pacing is used. Loudness is normalised to -14 LUFS. Short tracks loop.
   Films without music have no audio track.
@@ -71,7 +76,8 @@ Progress goes to stderr, the result as JSON to stdout; exit status is 1 on failu
   film has passed its checks. A path that is one of the inputs is refused.
 - **Formats.** Whatever Pillow reads. HEIC is not included: convert first, or such
   files are listed in `skipped_images`.
-- **Titles.** The built-in font covers Latin text. Pass `font_path` for other scripts.
+- **Titles.** The built-in font covers accented Latin and Cyrillic. Pass `font_path`
+  for other scripts. Characters the font lacks are reported in `warnings`.
 
 ## Layout
 

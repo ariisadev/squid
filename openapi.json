@@ -872,6 +872,76 @@
       },
       "Export": {
         "properties": {
+          "video_style": {
+            "type": "string",
+            "enum": [
+              "cinematic",
+              "energetic",
+              "minimal",
+              "documentary"
+            ],
+            "title": "Video Style",
+            "default": "cinematic"
+          },
+          "duration": {
+            "type": "integer",
+            "enum": [
+              15,
+              30,
+              60
+            ],
+            "title": "Duration",
+            "default": 30
+          },
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "1920x1080",
+              "1080x1920",
+              "1080x1080"
+            ],
+            "title": "Resolution",
+            "default": "1920x1080"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "\\S"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "\\S"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "closing": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "\\S"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing"
+          },
           "format": {
             "type": "string",
             "enum": [
@@ -929,6 +999,19 @@
             },
             "type": "array",
             "title": "Styles"
+          },
+          "video_styles": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "cinematic",
+                "energetic",
+                "minimal",
+                "documentary"
+              ]
+            },
+            "type": "array",
+            "title": "Video Styles"
           }
         },
         "additionalProperties": false,
@@ -937,7 +1020,8 @@
           "status",
           "video",
           "ai",
-          "styles"
+          "styles",
+          "video_styles"
         ],
         "title": "Health"
       },

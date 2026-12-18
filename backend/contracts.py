@@ -4,9 +4,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Style = Literal["natural", "cinematic", "vibrant", "editorial", "monochrome"]
+VideoStyle = Literal["cinematic", "energetic", "minimal", "documentary"]
 
 
 class StrictModel(BaseModel):
@@ -108,8 +109,26 @@ class Selection(StrictModel):
     selected: bool | None
 
 
-class Export(StrictModel):
+class Film(StrictModel):
+    """Video pacing and framing. Photo colours come from each photo's recipe."""
+    video_style: VideoStyle = "cinematic"
+    duration: Literal[15, 30, 60] = 30
+    resolution: Literal["1920x1080", "1080x1920", "1080x1080"] = "1920x1080"
+    title: str | None = Field(None, max_length=100, pattern=r"\S")
+    subtitle: str | None = Field(None, max_length=100, pattern=r"\S")
+    closing: str | None = Field(None, max_length=100, pattern=r"\S")
+
+
+class Export(Film):
     format: Literal["zip", "video"]
+
+    @model_validator(mode="after")
+    def check_film(self):
+        if self.format == "zip" and self.model_fields_set - {"format"}:
+            raise ValueError("Film options require the video format")
+        if self.subtitle and not self.title:
+            raise ValueError("A subtitle requires a title")
+        return self
 
 
 class Instruction(StrictModel):
@@ -127,3 +146,4 @@ class Health(StrictModel):
     video: bool
     ai: bool
     styles: list[Style]
+    video_styles: list[VideoStyle]

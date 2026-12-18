@@ -11,9 +11,10 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
@@ -21,7 +22,7 @@ import numpy as np
 from . import audio
 from .motion import PhotoShot, fit_photo, grade, load_photo, move_weights, plan_move
 from .styles import STYLES, Style
-from .titles import CardShot
+from .titles import CardShot, missing_characters
 from .transitions import TRANSITIONS, smoothstep, weighted_choice_without_pattern
 
 log = logging.getLogger(__name__)
@@ -96,13 +97,17 @@ def check_photos(paths: list[str], max_side: int, progress) -> tuple[list, list[
     good, skipped = [], []
     with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
         jobs = [pool.submit(_probe_photo, path, max_side) for path in paths]
-        for index, (path, job) in enumerate(zip(paths, jobs)):
-            try:
-                good.append((path, job.result()))
-            except Exception as exc:  # decoders raise many types on bad data
-                log.warning("skipping %s: %s", path, exc)
-                skipped.append({"path": path, "reason": str(exc) or type(exc).__name__})
-            progress(0.05 * (index + 1) / len(paths), "Checking photographs")
+        try:
+            for index, (path, job) in enumerate(zip(paths, jobs)):
+                try:
+                    good.append((path, job.result()))
+                except Exception as exc:  # decoders raise many types on bad data
+                    log.warning("skipping %s: %s", path, exc)
+                    skipped.append({"path": path, "reason": str(exc) or type(exc).__name__})
+                progress(0.05 * (index + 1) / len(paths), "Checking photographs")
+        finally:
+            for job in jobs:  # when cancelled, do not decode the rest first
+                job.cancel()
     return good, skipped
 
 
@@ -133,13 +138,22 @@ class Plan:
     frames: int
 
 
-def choose_photos(count: int, seconds: float, style: Style) -> list[int]:
-    """Decide which photos appear, in order, for the time available.
+def _card_seconds(duration: int) -> float:
+    return min(3.2, max(2.0, duration * 0.15))
 
-    Too many: sample evenly, keeping the first and last. Too few: run through
-    them again rather than hold a still for an uncomfortably long time.
+
+def _most_photos(seconds: float, style: Style) -> int:
+    return max(1, int(seconds / style.min_shot))
+
+
+def choose_photos(count: int, seconds: float, style: Style) -> list[int]:
+    """Decide which photos appear for the time available, never out of order.
+
+    Too many: sample evenly, keeping the first and last. Too few: give each
+    several consecutive shots, with different camera moves, rather than hold
+    one for an uncomfortably long time.
     """
-    most = max(1, int(seconds / style.min_shot))
+    most = _most_photos(seconds, style)
     if count > most:
         if most == 1:
             return [0]
@@ -148,12 +162,12 @@ def choose_photos(count: int, seconds: float, style: Style) -> list[int]:
     if passes == 1:
         return list(range(count))
     wanted = max(count, min(round(seconds / style.ideal_shot), count * passes))
-    return [i % count for i in range(wanted)]
+    return [i * count // wanted for i in range(wanted)]
 
 
 def build_plan(count: int, duration: int, fps: int, style: Style, rng: random.Random,
                has_title: bool, has_closing: bool, beats: audio.BeatTrack) -> Plan:
-    card = min(3.2, max(2.0, duration * 0.15))
+    card = _card_seconds(duration)
     cards = (has_title + has_closing) * card
     order = choose_photos(count, duration - cards, style)
 
@@ -317,23 +331,44 @@ def encode_command(ffmpeg: str, encoder: tuple[str, list[str]], size: tuple[int,
                       "-movflags", "+faststart", "-f", "mp4", target]
 
 
-def encode(command: list[str], frames, total: int, log_path: str, progress) -> None:
+def _close_quietly(pipe) -> None:
+    try:
+        pipe.close()
+    except (BrokenPipeError, ConnectionResetError):
+        pass
+
+
+def encode(command: list[str], frames, total: int, log_path: str, progress,
+           time_limit: float) -> None:
     with open(log_path, "w+b") as errors:
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                    stderr=errors)
+        timed_out = threading.Event()
+
+        def expire():
+            timed_out.set()
+            process.kill()  # also unblocks a write to a stuck FFmpeg
+
+        watchdog = threading.Timer(time_limit, expire)
+        watchdog.daemon = True
+        watchdog.start()
         try:
-            try:
-                for index, frame in enumerate(frames):
+            for index, frame in enumerate(frames):
+                try:
                     process.stdin.write(np.ascontiguousarray(frame).data)
-                    progress(0.10 + 0.87 * (index + 1) / total, "Rendering")
-                process.stdin.close()
-            except (BrokenPipeError, ConnectionResetError):
-                pass  # FFmpeg stopped early; its exit code and log say why
-            code = process.wait(timeout=600)
+                except (BrokenPipeError, ConnectionResetError):
+                    break  # FFmpeg stopped early; its exit code and log say why
+                progress(0.10 + 0.87 * (index + 1) / total, "Rendering")
+            _close_quietly(process.stdin)
+            code = process.wait()
         finally:
+            watchdog.cancel()
             if process.poll() is None:
                 process.kill()
                 process.wait()
+            _close_quietly(process.stdin)
+        if timed_out.is_set():
+            raise AftermovieError(f"encoding exceeded its time limit of {time_limit:.0f}s")
         if code:
             errors.seek(0)
             detail = errors.read().decode("utf-8", "replace").strip()[-600:]
@@ -372,10 +407,10 @@ def probe_video(path: str, ffprobe: str | None = None) -> dict:
 # ----------------------------------------------------------------- public API
 
 class _Progress:
-    """Forwards whole-percent steps; a faulty callback cannot ruin a render."""
+    """Forwards whole-percent steps. The callback may raise to cancel the render."""
 
     def __init__(self, callback):
-        self.callback, self.last = callback, -1
+        self.callback, self.last, self.raised = callback, -1, None
 
     def __call__(self, fraction: float, stage: str) -> None:
         percent = int(min(1.0, fraction) * 100)
@@ -384,13 +419,27 @@ class _Progress:
         self.last = percent
         try:
             self.callback(percent / 100, stage)
-        except Exception:
-            log.exception("progress callback failed; no further progress will be reported")
-            self.callback = None
+        except Exception as exc:
+            self.raised = exc
+            raise
+
+
+def input_limits(duration: int, resolution: str, style: str, cards: int = 0) -> tuple[int, int]:
+    """How many photos a film can show, and the longest side worth supplying.
+
+    Lets callers that prepare photos first avoid work the film cannot use.
+    ``cards`` is the number of title and closing cards (0 to 2).
+    """
+    seconds = duration - cards * _card_seconds(duration)
+    return _most_photos(seconds, STYLES[style]), _working_side(parse_resolution(resolution))
+
+
+def _working_side(size: tuple[int, int]) -> int:
+    return min(4096, round(max(size) * 1.6))
 
 
 def _generate(images, output_path, duration, resolution, fps, music_path, style, progress,
-              title, subtitle, closing, font_path, seed) -> dict:
+              title, subtitle, closing, font_path, seed, colour_grade) -> dict:
     if isinstance(images, (str, bytes, os.PathLike)) or not images:
         raise AftermovieError("images must be a non-empty list of paths")
     paths = []
@@ -404,6 +453,8 @@ def _generate(images, output_path, duration, resolution, fps, music_path, style,
     look = STYLES.get(str(style).lower())
     if look is None:
         raise AftermovieError(f"unknown style {style!r}; choose from {', '.join(STYLES)}")
+    if not colour_grade:
+        look = replace(look, contrast=0.0, saturation=1.0, warmth=0.0)
     for name, value in (("title", title), ("subtitle", subtitle), ("closing", closing)):
         if value is not None and (not isinstance(value, str) or len(value) > 200):
             raise AftermovieError(f"{name} must be text of at most 200 characters")
@@ -423,7 +474,7 @@ def _generate(images, output_path, duration, resolution, fps, music_path, style,
         raise AftermovieError("ffmpeg was not found; install it or set AFTERMOVIE_FFMPEG")
 
     warnings = []
-    max_side = min(4096, round(max(size) * 1.6))
+    max_side = _working_side(size)
     photos, skipped = check_photos(paths, max_side, progress)
     if not photos:
         raise AftermovieError("none of the photographs could be read")
@@ -452,6 +503,9 @@ def _generate(images, output_path, duration, resolution, fps, music_path, style,
         return text.upper() if text and look.uppercase_titles else text
 
     texts = {"title": (styled(title), subtitle), "closing": (styled(closing), None)}
+    missing = missing_characters("".join(t for pair in texts.values() for t in pair if t), font_path)
+    if missing:
+        warnings.append(f"the title font cannot draw: {missing}")
     film = FilmRenderer(plan, photos, size, fps, look, rng, texts, font_path, max_side)
 
     os.makedirs(os.path.dirname(output), exist_ok=True)
@@ -462,7 +516,10 @@ def _generate(images, output_path, duration, resolution, fps, music_path, style,
                                    look.fade_out + 0.6) if music_path else None
         command = encode_command(ffmpeg, pick_encoder(ffmpeg), size, fps, duration,
                                  music_path, sound, draft)
-        encode(command, film.frames(), plan.frames, os.path.join(work, "ffmpeg.log"), progress)
+        # Roughly ten times what 1080p needs on a laptop: only a hang reaches it.
+        time_limit = 120 + plan.frames * max(1.0, size[0] * size[1] / (1920 * 1080))
+        encode(command, film.frames(), plan.frames, os.path.join(work, "ffmpeg.log"), progress,
+               time_limit)
         progress(0.98, "Verifying")
         if ffprobe:
             facts = probe_video(draft, ffprobe)
@@ -474,8 +531,8 @@ def _generate(images, output_path, duration, resolution, fps, music_path, style,
         else:
             warnings.append("ffprobe not found; output was not verified")
             real_duration = plan.frames / fps
+        progress(1.0, "Done")  # last chance to cancel: nothing is published yet
         os.replace(draft, output)
-    progress(1.0, "Done")
     return {
         "success": True, "output_path": output, "duration": round(real_duration, 3),
         "frame_count": plan.frames, "resolution": f"{size[0]}x{size[1]}",
@@ -501,24 +558,32 @@ def generate_aftermovie(
     closing: str | None = None,
     font_path: str | None = None,
     seed: int = 0,
+    colour_grade: bool = True,
 ) -> dict:
     """Turn an ordered list of photographs into an MP4 recap film.
 
-    ``progress_callback(fraction, stage)`` is called at most once per percent.
-    Failures are returned as ``{"success": False, "error": "..."}``, not raised.
+    ``progress_callback(fraction, stage)`` is called at most once per percent. It
+    may raise to cancel: FFmpeg is stopped, temporary files are removed, any
+    existing output is kept, and the callback's exception reaches the caller.
+    All other failures are returned as ``{"success": False, "error": "..."}``.
+    Use ``colour_grade=False`` for photos that have already been edited.
     The same inputs and ``seed`` always give the same edit.
     """
     started = time.monotonic()
+    progress = _Progress(progress_callback)
     result = {"success": False, "output_path": None, "duration": 0.0, "frame_count": 0,
               "resolution": str(resolution), "processing_time": 0.0, "error": None}
     try:
         result.update(_generate(images, output_path, duration, resolution, fps, music_path, style,
-                                _Progress(progress_callback), title, subtitle, closing,
-                                font_path, seed))
-    except (AftermovieError, audio.AudioError) as exc:
-        result["error"] = str(exc)
+                                progress, title, subtitle, closing, font_path, seed,
+                                colour_grade))
     except Exception as exc:
-        log.exception("aftermovie generation failed")
-        result["error"] = f"{type(exc).__name__}: {exc}"
+        if exc is progress.raised:
+            raise
+        if isinstance(exc, (AftermovieError, audio.AudioError)):
+            result["error"] = str(exc)
+        else:
+            log.exception("aftermovie generation failed")
+            result["error"] = f"{type(exc).__name__}: {exc}"
     result["processing_time"] = round(time.monotonic() - started, 2)
     return result

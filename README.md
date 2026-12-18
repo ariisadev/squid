@@ -65,14 +65,14 @@ SQLite, original photographs, thumbnails, cached results and downloads live in t
 
 Claude is opt-in. Configure `ANTHROPIC_API_KEY` only on the server. An analysis request with `allow_ai` enabled can send up to 12 thumbnail images and selection preferences to Anthropic. Local analysis remains available if Claude fails.
 
-The existing optional MP4 export requires FFmpeg and FFprobe with libx264, zoompan and xfade support. Photo curation and ZIP downloads work independently.
+The optional MP4 export requires FFmpeg and FFprobe with libx264. It is rendered by [the aftermovie engine](backend/aftermovie/README.md), which also works on its own from the command line. Photo curation and ZIP downloads work independently.
 
 ## Tests
 
 Run from the repository root with the virtual environment installed.
 
 ```bash
-.venv/bin/python -m pytest -q backend/tests
+.venv/bin/python -m pytest -q backend
 ```
 
 Tests use temporary projects and mock paid API calls. See [the backend guide](backend/README.md) for runtime details and [the internal interfaces](backend/INTERFACES.md) for processing contracts.

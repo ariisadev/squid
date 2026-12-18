@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 from fastapi import HTTPException
 
-from .contracts import Analysis, Job, Recipe, Record
+from .contracts import Analysis, Film, Job, Recipe, Record
 from .database import Store, uid
 from .intelligence import claude
 from .processing import media, vision
@@ -53,7 +53,8 @@ class Runner:
             with self.lock:
                 self.busy.remove(pid)
 
-    def start(self, pid: str, kind: str, options: Analysis | None = None) -> Job:
+    def start(self, pid: str, kind: str, options: Analysis | None = None,
+              film: Film | None = None) -> Job:
         self.reserve(pid)
         jid = uid()
         try:
@@ -74,7 +75,7 @@ class Runner:
                               VALUES(?,?,?,'queued','queued',0)""", (jid, pid, kind))
             job = self.store.job(jid)
             with self.lock:
-                self.queued[jid] = (pid, self.pool.submit(self._run, job, records, options, event))
+                self.queued[jid] = (pid, self.pool.submit(self._run, job, records, options, film, event))
             return job
         except Exception:
             with self.lock:
@@ -98,7 +99,7 @@ class Runner:
                         db.execute("UPDATE jobs SET status='cancelled' WHERE id=?", (jid,))
         return self.store.job(jid)
 
-    def _run(self, job, records, options, event):
+    def _run(self, job, records, options, film, event):
         jid, pid = job.id, job.project_id
         with self.lock:
             self.queued.pop(jid, None)
@@ -136,7 +137,8 @@ class Runner:
                     update(stage, base + (99 - base) * fraction)
                 progress("export", 0)
                 if job.kind == "video":
-                    media.video([(self.store.frame(r), r.recipe) for r in selected], output, progress)
+                    warnings += media.video([(self.store.frame(r), r.recipe) for r in selected],
+                                            output, progress, film)
                 else:
                     self._zip(selected, output, progress)
 

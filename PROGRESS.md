@@ -9,6 +9,10 @@
 - 38 tests passed in the installed environment, with one Starlette test-client deprecation warning about httpx. Dependency check passed. The test suite includes real FFmpeg encoding, cancellation and mock Claude failures.
 - Loopback HTTP test verified Swagger UI, OpenAPI, Vite CORS, project creation, upload of three photos including a duplicate, analysis, ZIP download, video download and deletion of the test project. ZIP contained 1320×1980 and 1800×1200 JPEGs in capture order without EXIF. FFprobe confirmed H.264, 1280×720, 900 frames, 30 seconds.
 
+## Aftermovie integration
+
+- Video export now uses backend/aftermovie through media.video, replacing the earlier 1280×720 montage. Requests may set style, duration, resolution and title cards. `{"format":"video"}` still works alone. Music is supported by the engine but has no upload endpoint yet.
+
 ## Integration
 
 Use http://127.0.0.1:8000/api. Vite on port 5173 may use localhost or 127.0.0.1. See API.md for schemas, labeled examples and the upload/poll flow. Interactive docs are at /docs. See backend/README.md for installation, storage and restart commands.
