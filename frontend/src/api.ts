@@ -54,6 +54,7 @@ export type Job = {
 };
 export type Health = {
   video: boolean;
+  video_styles: string[];
   ai: boolean;
   provider: string;
   styles: string[];

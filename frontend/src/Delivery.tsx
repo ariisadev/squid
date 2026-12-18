@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Download } from "lucide-react";
 import { Link } from "react-router-dom";
 import { origin, request, type Job, type Photo } from "./api";
 
@@ -5,6 +7,7 @@ type Props = {
   path: string;
   jobs: Job[];
   video: boolean;
+  styles: string[];
   selected: Photo[];
   pending: Photo[];
   begin: (fn: () => Promise<Job>) => void;
@@ -14,11 +17,13 @@ export function Delivery({
   path,
   jobs,
   video,
+  styles,
   selected,
   pending,
   begin,
 }: Props) {
-  const downloads = jobs.filter((j) => j.download_url);
+  const [title, setTitle] = useState("");
+  const downloads = jobs.filter(ready);
   const blocked = !selected.length || pending.length > 0;
   return (
     <div className="delivery">
@@ -55,6 +60,11 @@ export function Delivery({
               const fields = new FormData(e.currentTarget);
               const file = fields.get("music") as File;
               fields.delete("music");
+              for (const name of ["title", "subtitle", "closing"]) {
+                const value = String(fields.get(name) ?? "").trim();
+                if (value) fields.set(name, value);
+                else fields.delete(name);
+              }
               begin(async () => {
                 let music_id;
                 if (file.size) {
@@ -77,10 +87,11 @@ export function Delivery({
             <label>
               Style
               <select name="style">
-                <option value="cinematic">Cinematic</option>
-                <option value="energetic">Energetic</option>
-                <option value="minimal">Minimal</option>
-                <option value="documentary">Documentary</option>
+                {styles.map((style) => (
+                  <option key={style} value={style}>
+                    {style[0].toUpperCase() + style.slice(1)}
+                  </option>
+                ))}
               </select>
             </label>
             <label>
@@ -98,7 +109,14 @@ export function Delivery({
               <select name="resolution">
                 {["1920x1080", "1080x1920", "1080x1080", "1280x720"].map(
                   (s) => (
-                    <option key={s}>{s}</option>
+                    <option key={s} value={s}>
+                      {s === "1080x1920"
+                        ? "Vertical"
+                        : s === "1080x1080"
+                          ? "Square"
+                          : "Landscape"}{" "}
+                      · {s}
+                    </option>
                   ),
                 )}
               </select>
@@ -115,11 +133,21 @@ export function Delivery({
             </label>
             <label>
               Opening title
-              <input name="title" maxLength={100} />
+              <input
+                name="title"
+                maxLength={100}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
             </label>
             <label>
               Subtitle
-              <input name="subtitle" maxLength={150} />
+              <input
+                name="subtitle"
+                maxLength={150}
+                placeholder={title.trim() ? "Optional" : "Add a title first"}
+                disabled={!title.trim()}
+              />
             </label>
             <label className="wide">
               Closing line
@@ -139,6 +167,7 @@ export function Delivery({
           </form>
         )}
       </section>
+      {downloads.length === 0 && <p>No completed exports yet.</p>}
       {downloads.length > 0 && (
         <section className="panel">
           <h2>Downloads</h2>
@@ -154,23 +183,65 @@ export function Delivery({
                     : "Previous snapshots"}
                 </h3>
                 {list.map((j) => (
-                  <a key={j.id} href={origin + j.download_url} download>
-                    {j.kind === "video" ? "MP4" : "ZIP"} ·{" "}
-                    {j.options?.style &&
-                      [
-                        j.options.style,
-                        j.options.duration + "s",
-                        j.options.resolution,
-                        "·",
-                      ].join(" ")}{" "}
-                    {j.id.slice(0, 8)}
-                  </a>
+                  <ExportDownload key={j.id} job={j} />
                 ))}
               </div>
             );
           })}
         </section>
       )}
+    </div>
+  );
+}
+
+function ready(j: Job) {
+  return j.status === "succeeded" && !!j.download_url;
+}
+function ExportDownload({ job }: { job: Job }) {
+  const [checking, check] = useState(false);
+  const [error, setError] = useState("");
+  async function download() {
+    if (checking) return;
+    check(true);
+    setError("");
+    try {
+      const url = origin + job.download_url;
+      const response = await fetch(url, { headers: { Range: "bytes=0-0" } });
+      await response.body?.cancel();
+      if (!response.ok)
+        throw Error(
+          "Export unavailable (" + response.status + "). Create a new export.",
+        );
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "";
+      a.click();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      check(false);
+    }
+  }
+  return (
+    <div>
+      <button className="download" disabled={checking} onClick={download}>
+        <Download />
+        {checking
+          ? "Checking…"
+          : job.kind === "video"
+            ? "Download MP4"
+            : "Download ZIP"}{" "}
+        ·{" "}
+        {job.options?.style &&
+          [
+            job.options.style,
+            job.options.duration + "s",
+            job.options.resolution,
+            "·",
+          ].join(" ")}{" "}
+        {job.id.slice(0, 8)}
+      </button>
+      {error && <p role="alert">{error}</p>}
     </div>
   );
 }

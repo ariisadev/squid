@@ -38,15 +38,13 @@ try {
   await page.getByText("New Shoot", { exact: true }).click();
   await page.getByPlaceholder("Untitled shoot").fill("Review · local sample");
   const buffer = readFileSync(process.env.SAMPLE_PNG);
-  await page
-    .locator("input[type=file]")
-    .setInputFiles(
-      ["first.png", "second.png"].map((name) => ({
-        name,
-        mimeType: "image/png",
-        buffer,
-      })),
-    );
+  await page.locator("input[type=file]").setInputFiles(
+    ["first.png", "second.png"].map((name) => ({
+      name,
+      mimeType: "image/png",
+      buffer,
+    })),
+  );
   await page.getByText("Continue to analysis").click();
   await page.getByText("Analyze 2 photos").waitFor();
   await layout("analysis");
@@ -93,7 +91,7 @@ try {
   await page.getByText("Unsaved draft", { exact: true }).waitFor();
   assert.notEqual(baseline, await pixels());
   const count = calls.length;
-  await strip.nth(1).click();
+  await strip.first().press("ArrowRight");
   await page.locator(".strip a:nth-child(2)[aria-current=true]").waitFor();
   assert.notEqual(await slider.inputValue(), "2");
   await strip.first().click();
@@ -108,11 +106,17 @@ try {
       ).length,
     0,
   );
-  await btn("Undo").click();
+  await page.keyboard.press("Control+z");
   assert.notEqual(await slider.inputValue(), "2");
-  await btn("Redo").click();
+  await page.keyboard.press("Control+Shift+z");
   assert.equal(await slider.inputValue(), "2");
   await btn("Reset").click();
+  await page.keyboard.down("b");
+  await page
+    .locator(".tools button[aria-pressed=true]")
+    .filter({ hasText: "Before" })
+    .waitFor();
+  await page.keyboard.up("b");
   await btn("100%").click();
   await page.waitForFunction(
     (width) => document.querySelector("img[alt=After]")?.naturalWidth === width,
@@ -126,7 +130,7 @@ try {
   await page.mouse.up();
   assert.ok(await viewport.evaluate((el) => el.scrollLeft > 0));
   await btn("Fit").click();
-  await page.locator(".assistant summary").click();
+  await page.locator(".assistant > summary").click();
   const ask = async (instruction) => {
     await page.getByLabel("Instruction", { exact: true }).fill(instruction);
     await page.locator(".assistant input[type=checkbox]").last().check();
@@ -153,7 +157,7 @@ try {
   );
   await rail("export");
   await page.getByText(/Export full-resolution/).click();
-  await page.locator("a[download]").first().waitFor();
+  await page.locator("button.download").first().waitFor();
   await page.locator("[name=duration]").selectOption("15");
   await page.locator("[name=fps]").selectOption("24");
   await page.locator("[name=title]").fill("Squid Linz");
@@ -161,7 +165,13 @@ try {
     .locator("[name=music]")
     .setInputFiles(process.env.SQUID_DATA + "/tone.wav");
   await page.getByText(/Render aftermovie/).click();
-  await page.locator("a[download]").nth(1).waitFor({ timeout: 135000 });
+  await page.locator("button.download").nth(1).waitFor({ timeout: 135000 });
+  const download = page.waitForEvent("download");
+  await page
+    .locator("button.download")
+    .filter({ hasText: "Download ZIP" })
+    .click();
+  assert.equal((await download).suggestedFilename(), "Squid.zip");
   console.log("ZIP & VIDEO", await page.locator(".delivery").innerText());
   await rail("edit");
   await btn("Reject").click();

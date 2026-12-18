@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { memo, useEffect, useState, useRef } from "react";
 import {
   createBrowserRouter,
   RouterProvider,
@@ -231,6 +231,7 @@ function Studio({
   health,
 }: Awaited<ReturnType<typeof load>> & { page?: string }) {
   const navigate = useNavigate();
+  const lock = useRef(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [name, setName] = useState("");
@@ -262,6 +263,8 @@ function Studio({
   const focus =
     items.find((f) => f.id === (photoId ?? initialPhoto)) || items[0];
   async function run(label: string, fn: () => Promise<void>) {
+    if (lock.current) return;
+    lock.current = true;
     setBusy(label);
     setError("");
     try {
@@ -269,6 +272,7 @@ function Studio({
     } catch (e) {
       setError(String(e));
     } finally {
+      lock.current = false;
       setBusy("");
     }
   }
@@ -280,8 +284,8 @@ function Studio({
         const next = await request<Job>("/jobs/" + job.id);
         if (stopped) return;
         setError("");
-        setJob(next);
-        if (!active(next))
+        if (active(next)) setJob(next);
+        else
           await navigate(
             root + (next.download_url || page === "export" ? "export" : "cull"),
             { replace: true },
@@ -439,11 +443,16 @@ function Studio({
       {latest &&
         !working &&
         (latest.error ||
+          latest.status === "failed" ||
           latest.status === "cancelled" ||
           latest.warnings.length > 0) && (
           <p role="status">
             {latest.error ||
-              (latest.status === "cancelled" ? "Job cancelled" : "")}{" "}
+              (latest.status === "cancelled"
+                ? "Job cancelled"
+                : latest.status === "failed"
+                  ? "Job failed"
+                  : "")}{" "}
             {latest.warnings.join(" ")}
           </p>
         )}
@@ -466,7 +475,7 @@ function Studio({
         {working ? (
           <section className="panel">
             <h2>
-              {job.kind} · {job.stage}
+              {job.kind} · {job.status} · {job.stage}
             </h2>
             <strong role="status">{job.progress}%</strong>
             {job.warnings.map((w, i) => (
@@ -833,6 +842,7 @@ function Studio({
             path={path}
             jobs={jobs}
             video={health.video}
+            styles={health.video_styles}
             selected={selected}
             pending={pending}
             begin={(fn) =>
@@ -844,46 +854,120 @@ function Studio({
     </>
   );
 }
-function Filmstrip({
-  photos,
-  focus,
+const Thumbnail = memo(function Thumbnail({
+  photo,
   path,
-  link,
+  href,
+  current,
 }: {
-  photos: Photo[];
-  focus: Photo;
+  photo: Photo;
   path: string;
-  link: (photo: Photo) => string;
+  href: string;
+  current: boolean;
 }) {
-  const ref = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [focus.id]);
   return (
-    <div className="strip">
-      {photos.map((f) => (
-        <Link
-          ref={focus === f ? ref : null}
-          aria-current={focus === f}
-          title={f.filename}
-          key={f.id}
-          to={link(f)}
-        >
-          <img
-            loading="lazy"
-            src={api + path + "/photos/" + f.id + "/thumbnail"}
-            alt={f.filename}
-          />
-          {f.selected ? (
-            <Check aria-label="Kept" />
-          ) : f.metrics || f.override === false ? (
-            <X aria-label="Rejected" />
-          ) : null}
-        </Link>
-      ))}
-    </div>
+    <a
+      href={href}
+      aria-current={current}
+      tabIndex={current ? 0 : -1}
+      title={photo.filename}
+    >
+      <img
+        loading="lazy"
+        decoding="async"
+        src={api + path + "/photos/" + photo.id + "/thumbnail"}
+        alt={photo.filename}
+      />
+      {photo.selected ? (
+        <Check aria-label="Kept" />
+      ) : photo.metrics || photo.override === false ? (
+        <X aria-label="Rejected" />
+      ) : null}
+    </a>
   );
-}
+});
+const Filmstrip = memo(
+  function Filmstrip({
+    photos,
+    focus,
+    path,
+    link,
+  }: {
+    photos: Photo[];
+    focus: Photo;
+    path: string;
+    link: (photo: Photo) => string;
+  }) {
+    const ref = useRef<HTMLDivElement>(null);
+    const navigate = useNavigate();
+    useEffect(() => {
+      const strip = ref.current;
+      const active = strip?.querySelector<HTMLAnchorElement>(
+        "[aria-current=true]",
+      );
+      if (!strip || !active) return;
+      const bounds = strip.getBoundingClientRect(),
+        item = active.getBoundingClientRect();
+      if (item.left < bounds.left)
+        strip.scrollLeft += item.left - bounds.left - 10;
+      else if (item.right > bounds.right)
+        strip.scrollLeft += item.right - bounds.right + 10;
+      if (strip.contains(document.activeElement))
+        active.focus({ preventScroll: true });
+    }, [focus.id, photos]);
+    return (
+      <div
+        ref={ref}
+        className="strip"
+        role="navigation"
+        aria-label="Photo filmstrip"
+        onClick={(e) => {
+          if (
+            e.button ||
+            e.metaKey ||
+            e.ctrlKey ||
+            e.altKey ||
+            e.shiftKey ||
+            !(e.target instanceof Element)
+          )
+            return;
+          const a = e.target.closest("a");
+          if (!a) return;
+          e.preventDefault();
+          if (a.getAttribute("aria-current") !== "true")
+            navigate(a.pathname + a.search);
+        }}
+        onKeyDown={(e) => {
+          if (e.metaKey || e.ctrlKey || e.altKey) return;
+          const index = photos.indexOf(focus);
+          const next = (
+            {
+              ArrowLeft: index - 1,
+              ArrowRight: index + 1,
+              Home: 0,
+              End: photos.length - 1,
+            } as Record<string, number>
+          )[e.key];
+          if (next === undefined) return;
+          e.preventDefault();
+          if (photos[next] && next !== index)
+            navigate(link(photos[next]), { replace: true });
+        }}
+      >
+        {photos.map((f) => (
+          <Thumbnail
+            key={f.id}
+            photo={f}
+            href={link(f)}
+            path={path}
+            current={focus === f}
+          />
+        ))}
+      </div>
+    );
+  },
+  (a, b) => a.photos === b.photos && a.focus === b.focus && a.path === b.path,
+);
 function Inspector({
   photo,
   photos,

@@ -7,14 +7,17 @@ export function Compare({
   url,
   recipe,
   dirty,
+  held,
   onRendered,
 }: {
   url: string;
   recipe: Recipe;
   dirty: boolean;
+  held: boolean;
   onRendered: (recipe: Recipe) => void;
 }) {
-  const [split, move] = useState(0);
+  const [position, move] = useState(0);
+  const split = held ? 100 : position;
   const [zoom, setZoom] = useState(false);
   const [size, resize] = useState<{
     src: string;
@@ -41,7 +44,11 @@ export function Compare({
   return (
     <>
       <div className="tools">
-        <button aria-pressed={split === 100} onClick={() => move(100)}>
+        <button
+          title="Hold B for before"
+          aria-pressed={split === 100}
+          onClick={() => move(100)}
+        >
           Before
         </button>
         <button aria-pressed={split === 0} onClick={() => move(0)}>

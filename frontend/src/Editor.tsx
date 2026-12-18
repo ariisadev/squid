@@ -14,6 +14,7 @@ import {
   storeDraft,
   draftPending,
   recall,
+  remember,
   equal,
   type Draft,
   type Grade,
@@ -63,7 +64,12 @@ export function Editor({
   const [busy, working] = useState(false);
   const [error, warn] = useState("");
   const [message, setMessage] = useState("");
-  const [text, write] = useState("");
+  const promptKey = path + "/instruction/" + photo.id;
+  const [text, setText] = useState(() => recall(promptKey) ?? "");
+  function write(value: string) {
+    setText(value);
+    remember(promptKey, value);
+  }
   const [batch, group] = useState(false);
   const [consent, allow] = useState(false);
   const [mode, setMode] = useState(() => recall(path + "/mode") || "assisted");
@@ -219,6 +225,43 @@ export function Editor({
       );
     });
   }
+  const [held, hold] = useState(false);
+  useEffect(() => {
+    function down(e: KeyboardEvent) {
+      if (
+        !(e.target instanceof HTMLElement) ||
+        e.target.closest(
+          "textarea,select,input:not([type=range]),[contenteditable]",
+        )
+      )
+        return;
+      if (e.key.toLowerCase() === "b" && !e.ctrlKey && !e.metaKey && !e.altKey)
+        hold(true);
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "z" &&
+        !busy &&
+        !drag.current
+      ) {
+        e.preventDefault();
+        travel(!e.shiftKey);
+      }
+    }
+    function up(e: KeyboardEvent) {
+      if (e.key.toLowerCase() === "b") hold(false);
+    }
+    function blur() {
+      hold(false);
+    }
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+    };
+  });
   function slider(k: Exclude<keyof Recipe, "crop" | "style" | "rotation">) {
     const min = ["contrast", "saturation", "sharpness", "denoise"].includes(k)
       ? 0
@@ -272,6 +315,7 @@ export function Editor({
           recipe={r}
           dirty={dirty}
           onRendered={setRendered}
+          held={held}
         />
       </div>
       <section className="adjust editorPanel">
@@ -350,12 +394,34 @@ export function Editor({
             <summary>
               <MessageSquare /> Photo assistant
             </summary>
-            {draft.history.map((turn, i) => (
-              <div className="turn" key={i}>
-                <strong>{turn.instruction}</strong>
-                <p>{turn.explanation}</p>
+            <div
+              role="log"
+              aria-label="Editing instructions"
+              aria-live="polite"
+            >
+              {draft.history.map((turn, i) => (
+                <div className="turn" key={i}>
+                  <strong>{turn.instruction}</strong>
+                  <p>{turn.explanation}</p>
+                </div>
+              ))}
+            </div>
+            {draft.proposed && draft.past.length > 0 && (
+              <div className="proposal">
+                <strong>Proposed recipe</strong>
+                {(Object.keys(r) as (keyof Recipe)[]).map((k) => {
+                  const previous = draft.past.at(-1)![k];
+                  return JSON.stringify(previous) ===
+                    JSON.stringify(r[k]) ? null : (
+                    <p key={k}>
+                      {k.replaceAll("_", " ")} {JSON.stringify(previous)} →{" "}
+                      {JSON.stringify(r[k])}
+                    </p>
+                  );
+                })}
+                <button onClick={() => travel(true)}>Reject proposal</button>
               </div>
-            ))}
+            )}
             {!ai ? (
               <p>
                 AI is unavailable. Configure a vision provider on the server to
@@ -396,6 +462,26 @@ export function Editor({
                     Uses this photo as the reference. Shares only color and tone
                     adjustments.
                   </p>
+                )}
+                {!text && !draft.grade && (
+                  <details>
+                    <summary>Try an instruction</summary>
+                    {[
+                      "Make this photo warmer",
+                      "Reduce the highlights",
+                      "Make the colors more cinematic",
+                      "Brighten the subject",
+                    ].map((prompt) => (
+                      <button
+                        type="button"
+                        className="prompt"
+                        key={prompt}
+                        onClick={() => write(prompt)}
+                      >
+                        {prompt}
+                      </button>
+                    ))}
+                  </details>
                 )}
                 <textarea
                   maxLength={500}

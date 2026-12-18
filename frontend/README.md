@@ -11,6 +11,8 @@ Open [the studio](http://127.0.0.1:5173). Set `VITE_API_ORIGIN` before starting 
 
 The editor stores drafts, recent assistant exchanges and undo history per photo in this browser tab. Apply to save permanently. Reset restores the last saved recipe. Clear conversation removes the local exchange history. Comparing the same framing on each side isolates tone and detail adjustments. Use 100% to check sharpening and noise reduction on full-resolution pixels. Fit previews are downscaled.
 
+Use the arrow keys, Home and End on the filmstrip. Hold B for the ungraded comparison. Press Ctrl or Command with Z to undo and add Shift to redo. Use the assistant’s instruction suggestions or enter your own request. Check the proposed changes before applying or rejecting them.
+
 ## Regression checks
 
 Run `npm run lint` and `npm run build` inside this directory. The browser test requires free ports 5173 and 18000, Chromium, FFmpeg and a landscape PNG wider than 1600 px. Set CHROMIUM if the executable is outside PATH. Run from the repository root.

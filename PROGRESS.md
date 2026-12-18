@@ -8,6 +8,13 @@
 - Added optional music, titles, video presets, progress, cancellation and FFprobe checks. Downloads distinguish current selections and saved recipes from previous snapshots.
 - Updated setup guides, API examples and OpenAPI.
 
+## Team updates
+
+- Integrated backend 2eba368 and frontend 4705549 in isolation after backing up 331be07. Preserved optional visual analysis, consent, RAW and music support. The aftermovie files match the backend branch exactly.
+- The worker now samples before rendering JPEGs, maintains chronological order and disables the second color grade. Both style and video_style work. Health reports the available video styles.
+- Merged keyboard navigation, shortcuts, editing prompts, recipe review, export checks and job status reporting into the existing live editor. Assisted proposals use the non-mutating API directly.
+- 449 aftermovie tests and 87 backend tests passed. Frontend lint and production build passed.
+
 ## Verification
 
 - Combined backend and aftermovie run passed 464 tests. A follow-up backend run passed 79 tests including four additional provider and studio regressions. One Starlette TestClient deprecation warning remains.
