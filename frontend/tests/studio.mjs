@@ -58,21 +58,30 @@ try {
     calls.push(r.method() + " " + new URL(r.url()).pathname),
   );
   const rail = (s) => page.locator('.rail a[href*="/' + s + '"]').click();
-  const keep = async () => {
-    await btn("Keep").click();
-    await page
-      .locator(".flags button[aria-label=Keep][aria-pressed=true]")
-      .first()
-      .waitFor();
-  };
-  await rail("edit");
-  await keep();
   const strip = page.locator(".strip a");
-  await strip.nth(1).click();
-  await page.locator(".strip a:nth-child(2)[aria-current=true]").waitFor();
-  await keep();
+  const activePhoto = (index) =>
+    page.locator(`.strip a:nth-child(${index})[aria-current=true]`).waitFor();
   await strip.first().click();
-  await page.locator(".strip a:first-child[aria-current=true]").waitFor();
+  await activePhoto(1);
+  await btn("Keep").click();
+  await activePhoto(2);
+  await page.keyboard.press("r");
+  await activePhoto(1);
+  await page.locator('.strip a:nth-child(2) [aria-label="Rejected"]').waitFor();
+  await btn("Preview").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Reject" }).click();
+  await dialog.getByText("second.png").waitFor();
+  await page.keyboard.press("k");
+  await dialog.getByText("first.png").waitFor();
+  await btn("Close").click();
+  await rail("edit");
+  await activePhoto(1);
+  await btn("Keep").click();
+  await activePhoto(2);
+  await btn("Keep").click();
+  await activePhoto(1);
+  console.log("Review, fullscreen and editor auto-advance passed");
   await layout("editor");
   const slider = page.getByLabel("exposure", { exact: true });
   await page.getByText("Saved", { exact: true }).waitFor();
@@ -174,10 +183,17 @@ try {
   assert.equal((await download).suggestedFilename(), "Squid.zip");
   console.log("ZIP & VIDEO", await page.locator(".delivery").innerText());
   await rail("edit");
+  const previous = await page
+    .locator(".strip a[aria-current=true]")
+    .getAttribute("title");
   await btn("Reject").click();
   await page
-    .locator(".flags button[aria-label=Reject][aria-pressed=true]")
+    .locator(".strip a[aria-current=false] [aria-label=Rejected]")
     .waitFor();
+  assert.notEqual(
+    await page.locator(".strip a[aria-current=true]").getAttribute("title"),
+    previous,
+  );
   await rail("export");
   await page.getByText("Previous snapshots").waitFor();
   assert.equal(

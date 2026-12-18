@@ -385,14 +385,32 @@ function Studio({
     }
     await navigate("/shoot/" + dest.split("/").pop() + "/analysis");
   }
-  function patch(f: Photo, field: string, data: unknown) {
+  function decide(f: Photo, selected: boolean | null) {
     return run("Saving", async () => {
+      const start = window.location.href;
       const updated = await request<Photo>(
-        path + "/photos/" + f.id + "/" + field,
-        data,
+        path + "/photos/" + f.id + "/selection",
+        { selected },
         "PATCH",
       );
       setItems((old) => old.map((x) => (x.id === f.id ? updated : x)));
+      if (selected === null || start !== window.location.href) return;
+      if (page === "cull" && grid && !current) return;
+
+      // Use the order before saving, since a decision may remove this frame from the filter.
+      const list = page === "edit" ? items : visible;
+      const index = list.indexOf(f);
+      if (index < 0) return;
+      if (list.length === 1) {
+        if (current && !matchesFilter(updated)) show(undefined);
+        return;
+      }
+      const next = list[(index + 1) % list.length];
+      if (current) show((id) => (id === f.id ? next.id : id));
+      else
+        await navigate(page === "edit" ? link(next) : reviewLink(next), {
+          replace: true,
+        });
     });
   }
   function selection(f: Photo) {
@@ -401,21 +419,21 @@ function Studio({
         <button
           aria-label="Keep"
           aria-pressed={f.override === true}
-          onClick={() => patch(f, "selection", { selected: true })}
+          onClick={() => decide(f, true)}
         >
           <Check />
         </button>
         <button
           aria-label="Reject"
           aria-pressed={f.override === false}
-          onClick={() => patch(f, "selection", { selected: false })}
+          onClick={() => decide(f, false)}
         >
           <X />
         </button>
         {f.override !== null && (
           <button
             title="Restore recommendation"
-            onClick={() => patch(f, "selection", { selected: null })}
+            onClick={() => decide(f, null)}
           >
             <RotateCcw />
           </button>
@@ -424,13 +442,15 @@ function Studio({
     );
   }
   const current = items.find((f) => f.id === inspect);
-  const visible = items.filter(
-    (f) =>
+  function matchesFilter(f: Photo) {
+    return (
       filter === "All" ||
       (filter === "Selected"
         ? f.selected
-        : !f.selected && (f.metrics || f.override === false)),
-  );
+        : !f.selected && (f.metrics || f.override === false))
+    );
+  }
+  const visible = items.filter(matchesFilter);
   const review =
     visible.find((f) => f.id === (photoId || initialPhoto)) || visible[0];
   const reviewLink = (f: Photo) =>
@@ -717,7 +737,7 @@ function Studio({
                   step={(f) => navigate(reviewLink(f), { replace: true })}
                   collapsed={collapsed}
                   collapse={collapse}
-                  override={(v) => patch(review, "selection", { selected: v })}
+                  override={(v) => decide(review, v)}
                   disabled={!!busy || !!current}
                 >
                   {selection(review)}
@@ -787,7 +807,7 @@ function Studio({
                 photos={visible.includes(current) ? visible : items}
                 path={path}
                 show={show}
-                override={(v) => patch(current, "selection", { selected: v })}
+                override={(v) => decide(current, v)}
                 disabled={!!busy}
               >
                 {selection(current)}
@@ -998,6 +1018,10 @@ function Inspector({
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
+  useEffect(() => {
+    // Saving disables the clicked button, so return keyboard control to the preview.
+    dialog.current?.focus({ preventScroll: true });
+  }, [photo.id, disabled]);
   const index = photos.indexOf(photo);
   function step(n: number) {
     show(photos[(index + n + photos.length) % photos.length].id);
@@ -1011,6 +1035,7 @@ function Inspector({
       onKeyDown={(e) => {
         if (
           !disabled &&
+          !e.repeat &&
           !e.metaKey &&
           !e.ctrlKey &&
           !e.altKey &&
@@ -1181,8 +1206,9 @@ function Review({
       )
         return;
       const key = e.key.toLowerCase();
-      if (key === "k" || key === "r") override(key === "k");
-      else if (key === "arrowleft" || key === "arrowright")
+      if (key === "k" || key === "r") {
+        if (!e.repeat) override(key === "k");
+      } else if (key === "arrowleft" || key === "arrowright")
         change(key === "arrowleft" ? -1 : 1);
       else if (key === " " && !e.target.closest("button,a")) open();
       else return;
