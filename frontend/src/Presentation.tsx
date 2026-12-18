@@ -12,6 +12,7 @@ import {
 import alps from "./assets/alps.png";
 import "./presentation.css";
 
+const demo = import.meta.env.MODE === "demo";
 const looks = [
   ["Cinematic", "sepia(.26) saturate(.85) contrast(1.13) brightness(1.04)"],
   ["Monochrome", "grayscale(1) contrast(1.17)"],
@@ -115,8 +116,8 @@ const questions = [
 ];
 function OpenStudio() {
   return (
-    <a className="sq-open" href="/">
-      Open Squid <ArrowUpRight />
+    <a className="sq-open" href={demo ? "/studio" : "/"}>
+      {demo ? "Try Squid" : "Open Squid"} <ArrowUpRight />
     </a>
   );
 }
@@ -244,8 +245,9 @@ function Home() {
             to <em>story.</em>
           </h1>
           <p>
-            Pick your strongest frames, edit them with AI and turn the whole
-            event into a short film.
+            {demo
+              ? "Try automatic photo selection and batch editing in your browser. Your photos stay on this device."
+              : "Pick your strongest frames, edit them with AI and turn the whole event into a short film."}
           </p>
           <div className="sq-row">
             <OpenStudio />
@@ -256,6 +258,12 @@ function Home() {
         </div>
         <Sample />
       </section>
+      {demo && (
+        <div className="sq-index sq-full">
+          <i />
+          Inside the full studio
+        </div>
+      )}
       <section className="sq-steps" aria-label="Studio features">
         {steps.map(({ icon: Icon, name, text }, i) => (
           <article key={name}>
@@ -404,6 +412,14 @@ export function Component() {
         </a>
         <OpenStudio />
       </nav>
+      {demo && (
+        <div className="sq-version">
+          The browser demo includes sorting, batch looks and JPEG export.{" "}
+          <a href="https://github.com/holyarii/hackathonproj">
+            Get the full studio for AI, RAW and film tools <ArrowUpRight />
+          </a>
+        </div>
+      )}
       <main>{workflow ? <Workflow /> : faq ? <FAQ /> : <Home />}</main>
       <footer>
         <span>Squid &nbsp; / &nbsp; Codex Build Linz 2026</span>

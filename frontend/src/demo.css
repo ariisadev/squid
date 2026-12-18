@@ -1,0 +1,165 @@
+.demo button {
+  min-height: 40px;
+  font-size: 14px;
+  background: #232825;
+  color: var(--paper);
+  border-color: #475047;
+}
+.demo button:is(:hover, [aria-pressed="true"]) {
+  color: var(--lime);
+  border-color: var(--lime);
+}
+.demo button.sq-open {
+  background: var(--lime);
+  color: #161917;
+}
+.demo .sq-nav {
+  display: flex;
+  justify-content: space-between;
+}
+.demo input[hidden] {
+  display: none;
+}
+.demo .sq-hero h1 {
+  font-size: clamp(44px, 5.8vw, 100px);
+}
+.demo-splash {
+  width: 100%;
+  aspect-ratio: 1.45;
+  object-fit: cover;
+}
+.demo .demo-note,
+.demo figcaption,
+.demo [role="alert"],
+.demo .demo-status {
+  font-size: 14px;
+  margin-top: 24px;
+}
+.demo [role="alert"] {
+  color: #ffb6a7;
+}
+.demo .demo-status {
+  color: var(--lime);
+}
+.demo-head,
+.demo-decide,
+.demo-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.demo-head {
+  margin: 22px 0;
+}
+.demo-head strong {
+  margin-left: auto;
+}
+.demo-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 315px;
+  gap: 4vw;
+  padding-bottom: 40px;
+}
+.demo-image {
+  height: clamp(280px, 54vh, 780px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #101210;
+}
+.demo-image canvas {
+  max-height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+}
+.demo-decide {
+  justify-content: center;
+  padding: 14px 0;
+}
+.demo-decide span {
+  font-variant-numeric: tabular-nums;
+  color: var(--ash);
+}
+.demo-strip {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+}
+.demo-strip button {
+  display: block;
+  position: relative;
+  flex: 0 0 90px;
+  padding: 3px;
+}
+.demo-strip button[aria-current="true"] {
+  border: 2px solid var(--lime);
+}
+.demo-strip img {
+  height: 65px;
+  width: 100%;
+  object-fit: cover;
+}
+.demo-strip svg {
+  background: #121715cf;
+  color: var(--lime);
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+}
+.demo-controls {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+.demo-controls p {
+  font-size: 14px;
+}
+.demo-controls h2 {
+  margin: 5px 0 0;
+}
+.demo-looks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.demo-controls label {
+  display: block;
+}
+.demo-controls output {
+  float: right;
+  color: var(--lime);
+}
+.demo-controls input {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+}
+@media (max-width: 800px) {
+  .demo-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .demo-image {
+    height: 40vh;
+  }
+  .demo .demo-head .sq-index {
+    display: none;
+  }
+  .demo-head strong {
+    margin-left: 0;
+    margin-right: auto;
+  }
+  .demo-decide {
+    gap: 6px;
+  }
+  .demo-decide button {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  .demo .sq-nav > a:not(.sq-mark) {
+    font-size: 12px;
+  }
+}

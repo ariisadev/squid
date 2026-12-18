@@ -493,3 +493,18 @@
     font-size: 10px;
   }
 }
+.sq-version {
+  color: var(--ash);
+  font-size: 13px;
+  max-width: 1760px;
+  margin: auto;
+  padding: 16px var(--space) 0;
+}
+.sq-version a {
+  color: var(--lime);
+  font-size: 13px;
+  gap: 4px;
+}
+.sq-full {
+  margin-bottom: 20px;
+}

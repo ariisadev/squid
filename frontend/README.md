@@ -22,3 +22,11 @@ PYTHONPATH=. .venv/bin/python frontend/tests/run_studio.py /path/to/authorized-s
 ```
 
 It creates a temporary studio, imports the sample twice, checks responsive layouts, draft pixels, filmstrip requests, pan, undo, redo, consent, follow-ups, grading, navigation, ZIP, a real MP4 with sound and stale downloads. Provider replies are mocked and no credentials are needed.
+
+## Public browser demo
+
+[Try Squid](https://squid-photo-studio.vercel.app/studio) with the bundled sample or up to 30 JPEG, PNG or WebP files. The browser compares small copies for visual similarity and estimates exposure. Review the picks with K and R, choose a shared look and download a ZIP of JPEGs up to 2048 px. Files stay in memory until the tab reloads or closes. The demo has no account, cloud AI, RAW decoder or movie renderer.
+
+From the frontend directory, run `npm ci` and `npm run build:demo`. Copy `vercel.demo.json` into `dist/demo/vercel.json` for static deployment. Publish only the contents of `dist/demo` to the Vercel project `squid-photo-studio`. Keep the local API and any .env files private. The public deployment is independent of Git pushes.
+
+To test a deployment, set `DEMO_URL` to its HTTPS origin and `CHROMIUM` to a Chromium executable, then run `node tests/demo.mjs`. For local testing, omit `DEMO_URL` and serve the production demo with `npx vite preview --outDir dist/demo --port 5182`.
