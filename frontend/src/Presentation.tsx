@@ -159,7 +159,7 @@ function Sample() {
         </div>
       </div>
       <figcaption>
-        <span>Sample looks</span>
+        <span>Drag to compare</span>
         <div>
           {looks.map(([name], i) => (
             <button
@@ -294,19 +294,24 @@ function Home() {
 function Workflow() {
   return (
     <>
-      <div className="sq-lead">
-        <div className="sq-index">
-          <i />
-          Workflow
+      <section className="sq-hero">
+        <div className="sq-intro">
+          <div className="sq-index">
+            <i />
+            Workflow
+          </div>
+          <h1>
+            Your first
+            <br />
+            <em>shoot.</em>
+          </h1>
+          <p>
+            Follow a shoot from import to delivery. Try a sample look and drag
+            the slider to compare it with the original.
+          </p>
         </div>
-        <h1>
-          Your first <em>shoot.</em>
-        </h1>
-        <p>
-          Follow one event from the camera card to a finished gallery and a
-          short film.
-        </p>
-      </div>
+        <Sample />
+      </section>
       {guide.map(([title, text, tip], i) => (
         <section key={title} className="sq-band">
           <div>

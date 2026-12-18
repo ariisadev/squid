@@ -9,6 +9,37 @@ const page = await browser.newPage({ baseURL: "http://127.0.0.1:5173" });
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
 page.setDefaultTimeout(5000);
+async function checkComparison() {
+  const slider = page.getByRole("slider", {
+    name: "Compare original and sample look",
+  });
+  const images = page.locator(".sq-photo img");
+  assert.equal(await images.count(), 2);
+  await images.evaluateAll((nodes) =>
+    Promise.all(nodes.map((img) => img.decode())),
+  );
+  await page.getByRole("button", { name: "Vibrant" }).click();
+  await page.locator(".sq-tags").getByText("Vibrant").waitFor();
+  await slider.scrollIntoViewIfNeeded();
+  const box = await slider.boundingBox();
+  assert.ok(box.width > 200 && box.height > 150);
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * 0.39, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.75, y, { steps: 6 });
+  await page.mouse.up();
+  const split = Number(await slider.inputValue());
+  assert.ok(split > 70 && split < 80, "Drag should move the comparison");
+  const edit = await images.last().evaluate((img) => ({
+    clip: img.style.clipPath,
+    filter: img.style.filter,
+  }));
+  assert.ok(
+    edit.clip.includes(split + "%") && edit.filter.includes("saturate"),
+  );
+  await slider.press("ArrowLeft");
+  assert.equal(Number(await slider.inputValue()), split - 1);
+}
 async function checkPage(name) {
   await page.getByRole("heading", { level: 1 }).waitFor();
   assert.equal(await page.title(), "Squid · " + name);
@@ -33,6 +64,9 @@ async function checkPage(name) {
       .locator("nav a")
       .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().y));
     assert.equal(links[1], links[2], "Menu alignment " + width);
+    if (name !== "FAQ" && (width === 390 || width === 1440)) {
+      await checkComparison();
+    }
   }
   console.log(name, "passed");
 }
