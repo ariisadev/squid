@@ -87,7 +87,7 @@ For hands-on review, use `"mode": "assisted"` and `"auto_export": false`. Read `
 
 - **Selection** — PATCH a photo’s `/selection` with `{"selected":true}` to keep it, `false` to reject it or `null` to clear the override.
 - **Editing** — PATCH its `/recipe` with `{"accept":true}` to apply the suggestion or `{"reset":true}` to clear a manual edit. Available styles are natural, cinematic, vibrant, editorial and monochrome.
-- **Delivery** — POST `{"format":"zip"}` to `/api/projects/{pid}/exports`. Poll the new job and download its result. Exports follow capture time, with upload order for ties and undated photos placed last. JPEGs are rendered from originals with metadata removed.
+- **Delivery** — POST `{"format":"zip"}` to `/api/projects/{pid}/exports`. Poll the new job and download its result. Exports follow capture time, with upload order for ties and undated photos placed last. JPEGs are rendered from originals with metadata removed. 
 
 ### Frontend integration
 
