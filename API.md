@@ -18,7 +18,7 @@ Use http://127.0.0.1:8000/api from React + Vite. CORS allows http://localhost:51
 | GET /projects | — | 200 Project[] |
 | GET /projects/P | — | 200 Project |
 | DELETE /projects/P | — | 204, deletes originals and exports |
-| POST /projects/P/photos | 1–50 JPEG, PNG or WebP files, 25 MiB and 40 MP each | 201 Photo[] for this batch, atomic |
+| POST /projects/P/photos | 1–50 JPEG, PNG or WebP files, 25 MiB and 40 MP each, or camera RAW up to 128 MiB and 64 MP | 201 Photo[] for this batch, atomic |
 | GET /projects/P/photos | — | 200 Photo[] including selection and edit results |
 | GET /projects/P/photos/F/thumbnail | — | 200 image/jpeg, longest side ≤512 |
 | GET /projects/P/photos/F/preview?variant=original | original or edited (default) | 200 image/jpeg, longest side ≤1600, orientation corrected |

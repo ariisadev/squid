@@ -15,12 +15,25 @@ from time import monotonic
 from typing import Literal, TypeVar
 
 import httpx
+from dotenv import dotenv_values
 from PIL import Image
 from pydantic import Field
 
 from backend.contracts import Analysis, Crop, Frame, Insight, Recipe, StrictModel, Style
 from backend.processing import media
 from . import compatible
+
+# Only read known provider settings from the private repository-root .env.
+# The launching process takes precedence. Disable interpolation for literal keys.
+def _load_provider_env(path: Path):
+    values = dotenv_values(path, interpolate=False)
+    for name in ("OPENAI_BASE_URL", "OPENAI_API_KEY", "OPENAI_MODEL",
+                 "ANTHROPIC_API_KEY", "ANTHROPIC_MODEL"):
+        if values.get(name):
+            os.environ.setdefault(name, values[name])
+
+
+_load_provider_env(Path(__file__).resolve().parents[2] / ".env")
 
 _API_URL = "https://api.anthropic.com/v1/messages"
 _API_VERSION = "2026-10-21"

@@ -87,3 +87,41 @@ def test_music_is_project_scoped(studio, monkeypatch):
         assert response.status_code == code
     assert api.post(pid + "/music", files={"file": ("playlist.m3u", b"no")}).status_code == 400
     assert api.post(pid + "/exports", json={"format": "video", "duration": 12}).status_code == 422
+
+
+def test_raw_original_and_developed_export(studio, monkeypatch, tmp_path):
+    import numpy as np
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    from datetime import datetime
+    from backend import uploads
+
+    api, pid, *_ = studio
+    assert api.post(pid + "/photos", files={"files": ("bad.dng", b"broken")}).status_code == 400
+    raw = MagicMock()
+    raw.__enter__.return_value = raw
+    raw.sizes = SimpleNamespace(raw_width=640, raw_height=400, width=640, height=400)
+    raw.other.timestamp = datetime(2026, 12, 18, 19, 0)
+    raw.postprocess.return_value = np.asarray(Image.open(BytesIO(photograph())))
+    monkeypatch.setattr(uploads.rawpy, "imread", lambda _: raw)
+    record, = upload(api, pid, ("Camera.NEF", b"raw-source"))
+    assert record["captured_at"] == "2026-12-18T19:00:00"
+    assert (tmp_path / record["project_id"] / record["id"]).read_bytes() == b"raw-source"
+    path = pid + "/photos/" + record["id"]
+    api.patch(path + "/selection", json={"selected": True}).raise_for_status()
+    api.patch(path + "/recipe", json={"rotation": 90}).raise_for_status()
+    preview = api.get(path + "/preview?full=true").raise_for_status().content
+    assert Image.open(BytesIO(preview)).size == (400, 640)
+    job = finish(api, api.post(pid + "/exports", json={"format": "zip"}))
+    with ZipFile(BytesIO(api.get(job["download_url"]).content)) as archive:
+        assert preview == archive.read(archive.namelist()[0])
+    raw.postprocess.assert_called_once()
+
+
+def test_server_env(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text("OPENAI_API_KEY=test-only\nOPENAI_MODEL=test\nOPENAI_BASE_URL=https://test.invalid/v1\n")
+    monkeypatch.setenv("OPENAI_MODEL", "override")
+    claude._load_provider_env(env)
+    assert claude.available() and claude.provider() == "test.invalid"
+    assert claude.os.environ["OPENAI_MODEL"] == "override"

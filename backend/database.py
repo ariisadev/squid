@@ -133,7 +133,8 @@ class Store:
 
     def frame(self, photo: Record) -> Frame:
         folder = self.root / photo.project_id
-        return Frame(photo.id, folder / photo.id, folder / (photo.id + ".jpg"),
+        source = folder / (photo.id + ".raw.png" if photo.developed_raw else photo.id)
+        return Frame(photo.id, source, folder / (photo.id + ".jpg"),
                      photo.captured_at, photo.digest, photo.override)
 
     @staticmethod

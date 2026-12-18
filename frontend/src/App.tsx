@@ -333,13 +333,16 @@ function Studio({
     const next = [...files, ...Array.from(list || [])];
     if (
       next.length + uploaded > 500 ||
-      next.some(
-        (f) =>
-          f.size > 25 * 1024 ** 2 || !/^image\/(jpeg|webp|png)$/.test(f.type),
+      next.some((f) =>
+        /\.(dng|cr2|cr3|nef|nrw|arw|raf|orf|rw2|pef|srw|raw|3fr|rwl|iiq)$/i.test(
+          f.name,
+        )
+          ? f.size > 128 * 1024 ** 2
+          : f.size > 25 * 1024 ** 2 || !/^image\/(jpeg|webp|png)$/.test(f.type),
       )
     )
       return setError(
-        "Use JPEG, PNG or WebP up to 25 MiB each and 500 photos per shoot.",
+        "Use JPEG, PNG or WebP up to 25 MiB or camera RAW up to 128 MiB. Maximum 500 photos.",
       );
     setError("");
     setFiles(next);
@@ -517,12 +520,13 @@ function Studio({
               <UploadCloud />
               <h3>Drop photos here or browse</h3>
               <p>JPEG, PNG or WebP · 25 MiB and 40 MP each</p>
+              <p>Camera RAW · 128 MiB and 64 MP each</p>
               <input
                 className="sr-only"
                 aria-label="Browse photos"
                 type="file"
                 multiple
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png,image/webp,.dng,.cr2,.cr3,.nef,.nrw,.arw,.raf,.orf,.rw2,.pef,.srw,.raw,.3fr,.rwl,.iiq"
                 onChange={(e) => {
                   add(e.target.files);
                   e.target.value = "";

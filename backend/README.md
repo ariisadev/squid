@@ -23,7 +23,7 @@ Open [Swagger UI](http://127.0.0.1:8000/docs) or use [the API guide](../API.md).
 
 ## Server-only vision configuration
 
-Set environment variables in the backend shell before starting Uvicorn. Restart the server after changing them. The application does not automatically load .env. Keep keys out of Git and Vite. Never prefix credentials with VITE_.
+Set environment variables in the backend shell before starting Uvicorn. Restart the server after changing them. Alternatively copy .env.example to .env beside requirements.txt. The server loads the five provider variables automatically. Shell values take priority. Keep keys out of Git and Vite. Never prefix credentials with VITE_.
 
 - Anthropic uses ANTHROPIC_API_KEY and an optional ANTHROPIC_MODEL override.
 - For an OpenAI-compatible gateway, set OPENAI_BASE_URL to the supplied HTTPS API root including any version prefix, OPENAI_MODEL to the exact vision and function-calling model ID, and OPENAI_API_KEY to that gateway's secret. Setting the base selects this provider and disables fallback to Anthropic. Only local loopback services may use HTTP.

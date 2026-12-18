@@ -5,6 +5,8 @@ from pathlib import Path
 import re
 import warnings
 
+import rawpy
+
 from fastapi import HTTPException, UploadFile
 from PIL import Image
 
@@ -12,6 +14,9 @@ from .contracts import Record
 from .database import Store, uid
 from .processing.media import render
 
+RAW_TYPES = {".dng", ".cr2", ".cr3", ".nef", ".nrw", ".arw", ".raf", ".orf", ".rw2",
+             ".pef", ".srw", ".raw", ".3fr", ".rwl", ".iiq"}
+MAX_RAW = 128 * 1024**2
 MAX_FILE = 25 * 1024**2
 MAX_PIXELS = 40_000_000
 
@@ -41,6 +46,35 @@ def inspect_image(path: Path, thumb: Path):
     return width, height, captured
 
 
+def develop_raw(source: Path, working: Path, thumb: Path):
+    # The source stays byte-identical. Cache one lossless sRGB development so
+    # every preview, instruction, ZIP and video uses the same camera rendering.
+    try:
+        with rawpy.imread(str(source)) as raw:
+            sizes = raw.sizes
+            if (max(sizes.raw_width, sizes.raw_height) > 32768
+                    or sizes.width * sizes.height > 64_000_000
+                    or sizes.raw_width * sizes.raw_height > 72_000_000):
+                raise HTTPException(413, "RAW exceeds the 64 MP development limit")
+            try:
+                stamp = raw.other.timestamp
+                captured = stamp.isoformat() if stamp.year > 1970 else None
+            except (ValueError, OverflowError, OSError):
+                captured = None
+            rgb = raw.postprocess(use_camera_wb=True, output_color=rawpy.ColorSpace.sRGB,
+                                  output_bps=8)
+        with Image.fromarray(rgb) as image:
+            width, height = image.size
+            if width * height > 64_000_000:
+                raise HTTPException(413, "Developed RAW exceeds 64 MP")
+            image.save(working, format="PNG", compress_level=1)
+        del rgb
+        thumb.write_bytes(render(working, None, 512))
+        return width, height, captured
+    except rawpy.LibRawError:
+        raise HTTPException(400, "Invalid RAW or unsupported camera. Try a JPEG export.") from None
+
+
 def ingest(store: Store, pid: str, files: list[UploadFile]) -> list[Record]:
     project = store.project(pid)
     if len(files) > 50 or project.photo_count + len(files) > 500:
@@ -55,24 +89,31 @@ def ingest(store: Store, pid: str, files: list[UploadFile]) -> list[Record]:
                 filename = "photo"
             source = store.root / pid / fid
             thumb = source.with_suffix(".jpg")
+            is_raw = Path(filename).suffix.lower() in RAW_TYPES
+            limit = MAX_RAW if is_raw else MAX_FILE
             digest = hashlib.sha256()
             with source.open("xb") as out:
                 created.append(source)
                 while chunk := upload.file.read(1024**2):
-                    if out.tell() + len(chunk) > MAX_FILE:
-                        raise HTTPException(413, "File exceeds 25 MiB")
+                    if out.tell() + len(chunk) > limit:
+                        raise HTTPException(413, f"File exceeds {limit // 1024**2} MiB")
                     digest.update(chunk)
                     out.write(chunk)
             created.append(thumb)
             try:
                 with warnings.catch_warnings():
                     warnings.simplefilter("error", Image.DecompressionBombWarning)
-                    width, height, captured = inspect_image(source, thumb)
+                    if is_raw:
+                        working = source.with_suffix(".raw.png")
+                        created.append(working)
+                        width, height, captured = develop_raw(source, working, thumb)
+                    else:
+                        width, height, captured = inspect_image(source, thumb)
             except (Image.DecompressionBombError, Image.DecompressionBombWarning):
                 raise HTTPException(413, "Decoded image dimensions exceed the limit") from None
             except (ValueError, SyntaxError, OSError, OverflowError, TypeError, IndexError):
                 raise HTTPException(400, "Invalid or unsupported photograph") from None
-            records.append(Record(id=fid, project_id=pid, filename=filename, width=width,
+            records.append(Record(id=fid, developed_raw=is_raw, project_id=pid, filename=filename, width=width,
                                   height=height, captured_at=captured, digest=digest.hexdigest()))
         with store.connection(True) as db:
             store.save(db, records)

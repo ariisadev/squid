@@ -37,7 +37,7 @@ In the interactive API, expand each operation, choose **Try it out**, fill in th
 | Step | Operation | What to provide |
 | --- | --- | --- |
 | 1. Create a project | `POST /api/projects` | Send `{"name":"Opening night"}`. Copy the returned `id` into `pid` in the next requests. |
-| 2. Add photos | `POST /api/projects/{pid}/photos` | Choose JPEG, PNG or WebP files in the `files` field. |
+| 2. Add photos | `POST /api/projects/{pid}/photos` | Choose camera RAW, JPEG, PNG or WebP files in the `files` field. |
 | 3. Curate and edit | `POST /api/projects/{pid}/analyze` | Use the JSON below. Copy the returned job `id`. |
 | 4. Check progress | `GET /api/jobs/{jid}` | Use the job ID as `jid`. Repeat until the status is `succeeded`, `failed` or `cancelled`. |
 | 5. Download | `GET /api/jobs/{jid}/download` | When `download_url` is present, open that path on the backend server to save the ZIP. |
@@ -73,7 +73,9 @@ Read the [studio guide](frontend/README.md) for browser tests and the VITE_API_O
 
 SQLite, original photographs, thumbnails, cached results and downloads live in the ignored `.afterflash/` directory. Set `SQUID_DATA` (legacy `AFTERFLASH_DATA` also works) to a private absolute path to change it. Deleting a project removes its server copies and exports.
 
-The [server guide](backend/README.md) covers Anthropic and OpenAI-compatible vision providers and a single-image connection test. Consent is per request. Local analysis, manual adjustments and exports work without a key.
+Camera RAW import uses rawpy and LibRaw for supported DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2 and other camera files. SQUID retains the original and develops it once with camera white balance to a lossless 8-bit sRGB PNG for editing. This is a rendered workflow without sensor-level exposure recovery. Allow extra disk space. Support depends on the camera and compression. RAW limits are 128 MiB and 64 MP.
+
+Copy [.env.example](.env.example) to .env at the repository root and restart the API after changing provider values. The [server guide](backend/README.md) covers Anthropic and OpenAI-compatible vision providers and a single-image connection test. Consent is per request. Local analysis, manual adjustments and exports work without a key.
 
 The integrated [aftermovie engine](backend/aftermovie/README.md) needs FFmpeg and FFprobe. Choose cinematic, energetic, minimal or documentary pacing, a duration of 15, 30 or 60 seconds and a landscape, vertical or square frame. FFprobe verifies the result before publication.
 

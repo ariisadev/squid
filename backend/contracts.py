@@ -114,6 +114,7 @@ class Photo(StrictModel):
 
 
 class Record(Photo):
+    developed_raw: bool = False
     digest: str
     automatic: Recipe = Field(default_factory=Recipe)
 
