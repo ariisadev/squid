@@ -24,7 +24,7 @@ npm ci
 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Open [Squid](http://127.0.0.1:5173). Start a **New Shoot**, import photos, and choose assisted analysis to review the recommendations. Keep or reject photos in Cull. In Edit, change a slider, compare the live rendering with Split and click **Apply**. The filmstrip remembers drafts in this tab. The photo assistant can preview a single edit or a common grade across selected photos with explicit provider consent. Autonomous instructions save immediately. Export a full-size ZIP or a titled MP4 with optional music. Earlier versions remain downloadable under previous snapshots.
+Open the [presentation](http://127.0.0.1:5173/present/) to compare three sample looks, or go straight to [Squid](http://127.0.0.1:5173). Start a **New Shoot**, import photos, and choose assisted analysis to review the recommendations. Keep or reject photos in Cull. In Edit, change a slider, compare the live rendering with Split and click **Apply**. The filmstrip remembers drafts in this tab. The photo assistant can preview a single edit or a common grade across selected photos with explicit provider consent. Autonomous instructions save immediately. Export a full-size ZIP or a titled MP4 with optional music. Earlier versions remain downloadable under previous snapshots.
 
 Open [the interactive API](http://127.0.0.1:8000/docs) to try the workflow without a frontend. Check [health and capabilities](http://127.0.0.1:8000/api/health) to see whether optional AI and video features are configured.
 

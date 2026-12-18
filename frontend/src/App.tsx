@@ -1,6 +1,7 @@
 import { memo, useEffect, useState, useRef } from "react";
 import {
   createBrowserRouter,
+  type RouteObject,
   RouterProvider,
   Link,
   useLoaderData,
@@ -168,8 +169,13 @@ function Page() {
     </>
   );
 }
-const router = createBrowserRouter(
-  ["/", "/:page", "/shoot/:id/:page"].map((path) => ({
+const router = createBrowserRouter([
+  {
+    path: "/present",
+    lazy: () => import("./Presentation"),
+    hydrateFallbackElement: <main>Loading Squid…</main>,
+  },
+  ...["/", "/:page", "/shoot/:id/:page"].map((path): RouteObject => ({
     path,
     shouldRevalidate: ({ currentUrl, nextUrl, defaultShouldRevalidate }) =>
       currentUrl.pathname === nextUrl.pathname &&
@@ -181,7 +187,7 @@ const router = createBrowserRouter(
     errorElement: <Failure />,
     hydrateFallbackElement: <main>Loading studio…</main>,
   })),
-);
+]);
 export default function App() {
   return <RouterProvider router={router} />;
 }

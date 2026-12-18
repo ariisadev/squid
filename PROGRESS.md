@@ -14,6 +14,8 @@
 - The worker now samples before rendering JPEGs, maintains chronological order and disables the second color grade. Both style and video_style work. Health reports the available video styles.
 - Merged keyboard navigation, shortcuts, editing prompts, recipe review, export checks and job status reporting into the existing live editor. Assisted proposals use the non-mutating API directly.
 - 449 aftermovie tests and 87 backend tests passed. Frontend lint and production build passed.
+- Chromium verified keyboard navigation, undo and redo, original comparison, editing, batch grading, ZIP download, MP4 rendering and stale downloads with mocked provider replies.
+- Added /present/ with a draggable comparison of illustrative browser filters on the existing Alps photograph. The Open Squid links go to the local studio. No project data or provider keys are needed to view the presentation.
 
 ## Verification
 
