@@ -170,11 +170,13 @@ function Page() {
   );
 }
 const router = createBrowserRouter([
-  {
-    path: "/present",
-    lazy: () => import("./Presentation"),
-    hydrateFallbackElement: <main>Loading Squid…</main>,
-  },
+  ...["/present", "/present/workflow", "/present/faq"].map(
+    (path): RouteObject => ({
+      path,
+      lazy: () => import("./Presentation"),
+      hydrateFallbackElement: <main>Loading Squid…</main>,
+    }),
+  ),
   ...["/", "/:page", "/shoot/:id/:page"].map((path): RouteObject => ({
     path,
     shouldRevalidate: ({ currentUrl, nextUrl, defaultShouldRevalidate }) =>
