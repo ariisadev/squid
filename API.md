@@ -7,7 +7,7 @@ Use http://127.0.0.1:8000/api from React + Vite. CORS allows http://localhost:51
 1. POST /projects with `{"name":"Linz opening night"}`. Keep the returned id as P.
 2. POST /projects/P/photos with repeated multipart **files** parts. Use FormData, let the browser set the boundary. Use returned photo ids as F.
 3. POST /projects/P/analyze with the options below. Poll GET /jobs/J every 500 ms. On success refresh GET /projects/P/photos.
-4. Display thumbnails, selected flags and reasons. PATCH overrides or recipes. Compare previews. POST /projects/P/exports with `{"format":"zip"}`, poll again, then use the returned download_url with the server origin. Analysis also accepts auto_export for one-click delivery.
+4. Display thumbnails, selected flags and reasons. PATCH overrides or recipes. Compare previews. POST /projects/P/exports with `{"format":"zip"}`, poll again, then use the returned download_url with the server origin. Analysis also accepts auto_export for one click delivery.
 
 ### Request and response reference
 
