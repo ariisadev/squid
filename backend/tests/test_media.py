@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
-from backend.contracts import Frame, Recipe
+from backend.aftermovie.renderer import probe_video
+from backend.contracts import Film, Frame, Recipe
 from backend.processing import media
 
 
@@ -93,18 +94,20 @@ def test_video_preserves_chronology_and_crossfades(tmp_path: Path):
     updates = []
     media.video(items, destination, lambda stage, fraction: updates.append((stage, fraction)))
     ffmpeg = shutil.which("ffmpeg")
-    rgb = []
-    for timestamp in (1, 15, 29):
-        sample = subprocess.run(
-            [ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", str(timestamp), "-i",
-             str(destination), "-frames:v", "1", "-vf", "scale=1:1", "-f", "rawvideo",
-             "-pix_fmt", "rgb24", "pipe:1"],
-            check=True, capture_output=True, timeout=10,
-        )
-        rgb.append(tuple(sample.stdout))
-    assert rgb[0][0] > 170 and rgb[0][2] < 60
-    assert 70 < rgb[1][0] < 160 and 70 < rgb[1][2] < 160
-    assert rgb[2][0] < 60 and rgb[2][2] > 170
+    sample = subprocess.run(
+        [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", str(destination),
+         "-vf", "fps=2,scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+        check=True, capture_output=True, timeout=60,
+    ).stdout
+    rgb = list(zip(*[iter(sample)] * 3))
+    assert len(rgb) == 60
+    assert rgb[6][0] > 160 and rgb[6][2] < 60
+    assert rgb[-8][0] < 60 and rgb[-8][2] > 160
+    # Red photographs come first and never return once blue has taken over.
+    order = ["red" if r > b else "blue" for r, _, b in rgb if abs(r - b) > 40]
+    assert order == sorted(order, reverse=True)
+    facts = probe_video(str(destination))
+    assert (facts["width"], facts["height"], facts["frame_count"]) == (1920, 1080, 900)
     assert updates[0] == ("export", 0.0)
     assert updates[-1] == ("export", 1.0)
     assert sorted(updates) == updates
@@ -122,4 +125,32 @@ def test_video_cancels_encoding_without_publishing(photo: Path, tmp_path: Path):
     with pytest.raises(InterruptedError, match="cancelled"):
         media.video([(_frame(photo), Recipe())], output, cancel)
     assert output.read_bytes() == b"existing"
-    assert not list(tmp_path.glob(".afterflash-video-*"))
+    assert not list(tmp_path.glob(".squid-video-*"))
+
+
+@pytest.mark.skipif(not media.video_available(), reason="FFmpeg with libx264 and FFprobe required")
+def test_video_uses_edited_photos_and_film_options(photo: Path, tmp_path: Path, monkeypatch):
+    seen = {}
+
+    def capture(paths, output, *args, **kwargs):
+        for path in paths:
+            with Image.open(path) as image:
+                assert image.convert("RGB").getpixel((5, 5)) == image.convert("L").convert("RGB").getpixel((5, 5))
+                assert not image.getexif()
+        seen.update(count=len(paths), args=args, **kwargs)
+        return {"success": True, "warnings": []}
+
+    monkeypatch.setattr(media, "generate_aftermovie", capture)
+    film = Film(video_style="minimal", duration=15, resolution="1080x1920", title="Linz")
+    items = [(_frame(photo), Recipe(style="monochrome"))] * 40
+    warnings = media.video(items, tmp_path / "film.mp4", lambda *_: None, film)
+    assert seen["count"] == 5 and "5 of 40" in warnings[0]
+    assert seen["args"] == (15, "1080x1920", 30)
+    assert seen["style"] == "minimal" and seen["title"] == "Linz" and seen["colour_grade"] is False
+
+
+def test_video_reports_engine_failure(photo: Path, tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(media, "video_available", lambda: True)
+    monkeypatch.setattr(media, "generate_aftermovie", lambda *a, **k: {"success": False, "error": "boom"})
+    with pytest.raises(RuntimeError, match="boom"):
+        media.video([(_frame(photo), Recipe())], tmp_path / "film.mp4", lambda *_: None)

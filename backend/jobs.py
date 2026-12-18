@@ -9,8 +9,9 @@ from zipfile import ZipFile
 
 from fastapi import HTTPException
 
-from .contracts import Analysis, Job, Recipe, Record
-from .database import Store, uid
+from . import movie
+from .contracts import Analysis, Export, Job, Recipe, Record
+from .database import Store, uid, snapshot
 from .intelligence import claude
 from .processing import media, vision
 
@@ -22,7 +23,7 @@ class Cancelled(Exception):
 class Runner:
     def __init__(self, store: Store):
         self.store = store
-        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="afterflash")
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="squid")
         self.lock = threading.Lock()
         self.busy = set()
         self.pending = {}
@@ -31,7 +32,7 @@ class Runner:
 
     @contextmanager
     def decoding(self):
-        if not self.decode.acquire(blocking=False):
+        if not self.decode.acquire(timeout=0.8):
             raise HTTPException(503, "Image processors busy. Retry shortly.")
         try:
             yield
@@ -53,7 +54,7 @@ class Runner:
             with self.lock:
                 self.busy.remove(pid)
 
-    def start(self, pid: str, kind: str, options: Analysis | None = None) -> Job:
+    def start(self, pid: str, kind: str, options: Analysis | None = None, *, export: Export | None = None) -> Job:
         self.reserve(pid)
         jid = uid()
         try:
@@ -62,8 +63,14 @@ class Runner:
                 raise HTTPException(409, "Upload photographs first")
             if kind != "analysis" and not any(r.selected for r in records):
                 raise HTTPException(409, "Select photographs first")
-            if kind == "video" and not media.video_available():
-                raise HTTPException(503, "Video encoding unavailable")
+            music = None
+            if kind == "video":
+                if not movie.available():
+                    raise HTTPException(503, "Video requires FFmpeg, FFprobe and working MP4 and AAC encoders.")
+                if export.music_id:
+                    music = self.store.root / pid / ("music-" + export.music_id + ".wav")
+                    if not music.is_file() or music.is_symlink():
+                        raise HTTPException(404, "Music track not found in this project")
             event = threading.Event()
             with self.lock:
                 if len(self.pending) >= 8:
@@ -74,7 +81,7 @@ class Runner:
                               VALUES(?,?,?,'queued','queued',0)""", (jid, pid, kind))
             job = self.store.job(jid)
             with self.lock:
-                self.queued[jid] = (pid, self.pool.submit(self._run, job, records, options, event))
+                self.queued[jid] = (pid, self.pool.submit(self._run, job, records, options, event, export, music))
             return job
         except Exception:
             with self.lock:
@@ -98,7 +105,7 @@ class Runner:
                         db.execute("UPDATE jobs SET status='cancelled' WHERE id=?", (jid,))
         return self.store.job(jid)
 
-    def _run(self, job, records, options, event):
+    def _run(self, job, records, options, event, export, music):
         jid, pid = job.id, job.project_id
         with self.lock:
             self.queued.pop(jid, None)
@@ -136,26 +143,32 @@ class Runner:
                     update(stage, base + (99 - base) * fraction)
                 progress("export", 0)
                 if job.kind == "video":
-                    media.video([(self.store.frame(r), r.recipe) for r in selected], output, progress)
+                    warnings.extend(movie.render_movie(
+                        [(self.store.frame(r), r.recipe) for r in selected],
+                        output, progress, export, music))
                 else:
                     self._zip(selected, output, progress)
 
             # Cancellation and result publication compete in a single SQLite transaction.
             with self.store.connection(True) as db:
                 if not db.execute("""UPDATE jobs SET status='succeeded', stage='done', progress=100,
-                        download_url=?, warnings=? WHERE id=? AND status='running'""",
-                        (f"/api/jobs/{jid}/download" if deliver else None, json.dumps(warnings), jid)).rowcount:
+                        download_url=?, warnings=?, snapshot=?, options=? WHERE id=? AND status='running'""",
+                        (f"/api/jobs/{jid}/download" if deliver else None, json.dumps(warnings),
+                         snapshot(records) if deliver else None,
+                         export.model_dump_json(exclude_unset=True) if export else None, jid)).rowcount:
                     raise Cancelled
                 if options:
                     self.store.save(db, records)
         except Exception as exc:
             cancelled = isinstance(exc, Cancelled) or event.is_set()
             if not cancelled:
-                logging.exception("Afterflash job %s failed", jid)
+                logging.exception("Squid job %s failed", jid)
+            failure = ("Video rendering failed. Check your soundtrack, FFmpeg and available disk space."
+                       if job.kind == "video" else "Processing failed. Check server logs and retry.")
             with self.store.connection(True) as db:
                 db.execute("UPDATE jobs SET status=?, error=? WHERE id=?",
                            ("cancelled" if cancelled else "failed",
-                            None if cancelled else "Processing failed. Check server logs and retry.", jid))
+                            None if cancelled else failure, jid))
             output.unlink(missing_ok=True)
         finally:
             with self.lock:
@@ -207,5 +220,5 @@ class Runner:
             for index, record in enumerate(records, 1):
                 progress("export", (index - 1) / len(records))
                 original = self.store.frame(record).original
-                archive.writestr(f"Afterflash-{index:03d}.jpg", media.render(original, record.recipe))
+                archive.writestr(f"Squid-{index:03d}.jpg", media.render(original, record.recipe))
             progress("export", 1)

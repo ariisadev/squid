@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+import hashlib
 import json
 import sqlite3
 import shutil
@@ -15,6 +16,14 @@ from .contracts import Frame, Job, Project, Record
 
 def uid() -> str:
     return uuid4().hex
+
+
+def snapshot(records: list[Record]) -> str:
+    """Identify the exact ordered files and grades, independent of job status."""
+    ordered = sorted((r for r in records if r.selected),
+                     key=lambda r: (r.captured_at is None, r.captured_at or ""))
+    payload = [(r.id, r.digest, r.recipe.model_dump()) for r in ordered]
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
 class Store:
@@ -53,6 +62,11 @@ class Store:
                 UPDATE jobs SET status='failed', error='Worker interrupted. Retry the job.'
                     WHERE status IN ('queued','running','cancelling');
             """)
+
+            columns = {r["name"] for r in db.execute("PRAGMA table_info(jobs)")}
+            for column in ("snapshot", "options"):
+                if column not in columns:
+                    db.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT")
 
         # A crash can occur either side of the SQLite commit. Keep a project
         # only if its database row survived. Never sweep arbitrary directories.
@@ -119,7 +133,8 @@ class Store:
 
     def frame(self, photo: Record) -> Frame:
         folder = self.root / photo.project_id
-        return Frame(photo.id, folder / photo.id, folder / (photo.id + ".jpg"),
+        source = folder / (photo.id + ".raw.png" if photo.developed_raw else photo.id)
+        return Frame(photo.id, source, folder / (photo.id + ".jpg"),
                      photo.captured_at, photo.digest, photo.override)
 
     @staticmethod
@@ -129,19 +144,25 @@ class Store:
                        [(r.id, r.project_id, r.model_dump_json()) for r in records])
 
     @staticmethod
-    def parse_job(row) -> Job:
+    def parse_job(row, current=None) -> Job:
         if not row:
             raise HTTPException(404, "Job not found")
         data = dict(row)
         data["warnings"] = json.loads(data["warnings"])
+        fingerprint = data.pop("snapshot")
+        data["is_current"] = bool(fingerprint and fingerprint == current and data["download_url"])
+        if data.get("options"):
+            data["options"] = json.loads(data["options"])
         return Job(**data)
 
     def job(self, jid: str) -> Job:
         with self.connection() as db:
-            return self.parse_job(db.execute("SELECT * FROM jobs WHERE id=?", (jid,)).fetchone())
+            row = db.execute("SELECT * FROM jobs WHERE id=?", (jid,)).fetchone()
+        current = snapshot(self.records(row["project_id"])) if row and row["download_url"] else None
+        return self.parse_job(row, current)
 
     def jobs(self, pid: str) -> list[Job]:
-        self.project(pid)
+        current = snapshot(self.records(pid))
         with self.connection() as db:
-            return [self.parse_job(row) for row in db.execute(
+            return [self.parse_job(row, current) for row in db.execute(
                 "SELECT * FROM jobs WHERE project_id=? ORDER BY rowid DESC", (pid,))]

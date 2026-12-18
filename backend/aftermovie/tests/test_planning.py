@@ -12,6 +12,7 @@ from .. import audio, renderer
 from ..cli import collect
 from ..motion import PhotoShot, fit_photo, load_photo, plan_move
 from ..styles import STYLES
+from ..titles import _set_text, missing_characters, text_layer
 from ..transitions import TRANSITIONS, weighted_choice_without_pattern
 from .samples import write_music
 
@@ -61,8 +62,9 @@ def test_plan_is_consistent(style, count, duration, cards, with_beats):
         on_beat = sum(min(abs(c - t) for t in times) <= 1 / 30 for c in plan.cuts)
         assert on_beat >= plan.on_beat >= 0.7 * len(plan.cuts)
     photos = [s.photo for s in plan.segments if s.kind == "photo"]
+    assert photos == sorted(photos)  # chronology survives, even when photos repeat
     if count > len(photos):
-        assert photos == sorted(set(photos))
+        assert len(set(photos)) == len(photos)
     else:
         assert set(photos) == set(range(count))
 
@@ -152,3 +154,44 @@ def test_refuses_to_overwrite_an_original(tmp_path):
     os.link(original, tmp_path / "alias.mp4")
     result = renderer.generate_aftermovie([str(original)], str(tmp_path / "alias.mp4"))
     assert "overwrite" in result["error"] and original.read_bytes() == b"precious"
+
+
+@pytest.mark.parametrize("style", STYLES)
+@pytest.mark.parametrize("duration", [15, 30, 60])
+@pytest.mark.parametrize("cards", [0, 1, 2])
+def test_input_limits_match_the_plan(style, duration, cards):
+    most, side = renderer.input_limits(duration, "1080x1920", style, cards)
+    for count in (most, most + 1):
+        plan = renderer.build_plan(count, duration, 30, STYLES[style], random.Random(0),
+                                   cards > 0, cards > 1, audio.BeatTrack())
+        assert len({s.photo for s in plan.segments}) == most
+    assert side == 3072
+
+
+def test_title_font_covers_european_text():
+    assert missing_characters("GRÖSSE Übermut äöüß éèêñçåø Łódź Žižkov Привет – “2026” €?", None) == ""
+    assert missing_characters("Linz 東京", None) == "東京"
+
+
+@pytest.mark.parametrize("size", [(1920, 1080), (1080, 1920), (1080, 1080)])
+@pytest.mark.parametrize("title", ["Ü", "ÜBERMUT IN LINZ " * 6, "W" * 100])
+def test_titles_stay_inside_the_frame(size, title):
+    layer = text_layer(*size, title, "Untertitel " * 9, None)
+    assert layer.shape == size[::-1] and layer.max() > 200
+    border = size[0] // 20
+    assert not layer[:, :border].any() and not layer[:, -border:].any()
+    assert not layer[:border].any() and not layer[-border:].any()
+
+
+@pytest.mark.parametrize("text", ["W" * 200, "Ein langer Titel " * 11, "Donaudampfschifffahrt"])
+def test_titles_never_lose_text(text):
+    _, _, lines = _set_text(text, 92, 0.10, 864, 3, None)
+    assert len(lines) <= 3
+    assert "".join("".join(lines).split()) == "".join(text.split())
+
+
+def test_transitions_add_no_colour_to_monochrome():
+    a = np.repeat(np.random.default_rng(0).integers(0, 255, (90, 160, 1), np.uint8), 3, axis=2)
+    for change in TRANSITIONS.values():
+        out = change(a, 255 - a, 0.4, 1)
+        assert (out == out[:, :, :1]).all()

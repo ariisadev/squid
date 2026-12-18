@@ -1,4 +1,4 @@
-"""Local HTTP integration tests for the Afterflash API."""
+"""Local HTTP integration tests for the Squid API."""
 from io import BytesIO
 from threading import Event
 from time import monotonic, sleep
@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
 from backend.main import create_app
-from backend.processing import vision
+from backend.aftermovie.renderer import probe_video
+from backend.processing import media, vision
 
 
 def photograph(color="navy", *, oriented=False):
@@ -47,10 +48,10 @@ def upload(api, path, *photos):
     return response.json()
 
 
-def finish(api, response, expected="succeeded"):
+def finish(api, response, expected="succeeded", timeout=15):
     assert response.status_code == 202, response.text
     job = response.json()
-    deadline = monotonic() + 15
+    deadline = monotonic() + timeout
     while job["status"] not in ("succeeded", "failed", "cancelled"):
         assert monotonic() < deadline, job
         sleep(0.02)
@@ -258,3 +259,57 @@ def test_recovery_after_interrupted_delete(tmp_path):
     assert (tmp_path / a.id).is_dir()
     assert not list(tmp_path.glob(".deleting-*"))
     assert store.job("interrupted").status == "failed"
+
+
+needs_video = pytest.mark.skipif(not media.video_available(), reason="FFmpeg with libx264 and FFprobe required")
+
+
+def selected_project(api):
+    path = project(api)
+    for photo in upload(api, path, ("one.jpg", photograph()), ("two.jpg", photograph("green"))):
+        api.patch(path + "/photos/" + photo["id"] + "/selection", json={"selected": True})
+    return path
+
+
+@needs_video
+def test_video_export_with_options(client, tmp_path):
+    path = selected_project(client)
+    job = finish(client, client.post(path + "/exports", json={
+        "format": "video", "video_style": "energetic", "duration": 15,
+        "resolution": "1080x1080", "title": "Linz", "closing": "Danke",
+    }), timeout=120)
+    assert job["kind"] == "video" and job["progress"] == 100
+    download = client.get(job["download_url"])
+    assert download.headers["content-type"] == "video/mp4"
+    saved = tmp_path / "download.mp4"
+    saved.write_bytes(download.content)
+    facts = probe_video(str(saved))
+    assert (facts["width"], facts["height"], facts["frame_count"]) == (1080, 1080, 450)
+
+
+@needs_video
+def test_video_export_can_be_cancelled_while_rendering(client, tmp_path):
+    path = selected_project(client)
+    # The exact request the existing frontend sends.
+    response = client.post(path + "/exports", json={"format": "video"})
+    jid = response.json()["id"]
+    deadline = monotonic() + 60
+    while client.get("/api/jobs/" + jid).json()["progress"] < 30:
+        assert monotonic() < deadline
+        sleep(0.02)
+    assert client.post("/api/jobs/" + jid + "/cancel").json()["status"] == "cancelling"
+    finish(client, response, expected="cancelled", timeout=10)
+    folder = tmp_path / "data" / path.split("/")[-1]
+    assert not [f for f in folder.iterdir() if f.suffix == ".mp4" or f.name.startswith(".")]
+    assert client.delete(path).status_code == 204
+
+
+def test_invalid_film_options_are_rejected(client):
+    path = selected_project(client)
+    for body in ({"format": "video", "duration": 20}, {"format": "video", "video_style": "vibrant"},
+                 {"format": "video", "resolution": "1x1"}, {"format": "video", "title": "  "},
+                 {"format": "video", "title": "x" * 101}, {"format": "video", "subtitle": "only"},
+                 {"format": "zip", "duration": 15}):
+        assert client.post(path + "/exports", json=body).status_code == 422, body
+    assert client.get("/api/health").json()["video_styles"] == [
+        "cinematic", "energetic", "minimal", "documentary"]
