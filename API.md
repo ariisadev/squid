@@ -40,7 +40,7 @@ Use http://127.0.0.1:8000/api from React + Vite. CORS allows http://localhost:51
 Example health on a local machine with video support and no key
 
 ```json
-{"status":"ok","video":true,"ai":false,"provider":"Anthropic","styles":["natural","cinematic","vibrant","editorial","monochrome"]}
+{"status":"ok","video":true,"ai":false,"provider":"Anthropic","video_styles":["cinematic","energetic","minimal","documentary"],"styles":["natural","cinematic","vibrant","editorial","monochrome"]}
 ```
 
 Project after upload
@@ -83,7 +83,7 @@ Example POST /projects/P/exports body
 {"format":"video","duration":15,"resolution":"1080x1920","fps":24,"style":"cinematic","title":"Linz","subtitle":"Opening night","closing":"Thank you"}
 ```
 
-Durations are 15, 30 or 60 seconds. Choose 24 or 30 fps at 1920x1080, 1280x720, 1080x1920 or 1080x1080. Styles are cinematic, energetic, minimal or documentary. Supply music_id from the project's music endpoint for audio. MP3, WAV, FLAC, M4A and OGG are decoded locally, up to the first minute. The server rejects filesystem paths. ZIP requests accept only format.
+Durations are 15, 30 or 60 seconds. Choose 24 or 30 fps at 1920x1080, 1280x720, 1080x1920 or 1080x1080. GET /health lists video_styles. Use either style or video_style for cinematic, energetic, minimal or documentary. Title fields accept null. Long selections are sampled evenly before rendering, with the count reported in job warnings. The film preserves the photo grade. Supply music_id from the project's music endpoint for audio. MP3, WAV, FLAC, M4A and OGG are decoded locally, up to the first minute. The server rejects filesystem paths. ZIP requests accept only format.
 
 ## Details for the UI
 

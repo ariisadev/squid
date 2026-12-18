@@ -15,7 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import edits, movie, soundtrack
 from .contracts import (
     Analysis, CreateProject, Export, Instruction, Job, Photo, Project, Recipe,
-    RecipeChange, Selection, Style, Health, Grade, InstructionResult,
+    RecipeChange, Selection, Style, VideoStyle, Health, Grade, InstructionResult,
 )
 from .database import Store
 from .intelligence import claude
@@ -88,7 +88,7 @@ def create_app(root: Path | None = None) -> FastAPI:
     @api.get("/health")
     def health() -> Health:
         return dict(status="ok", video=movie.available(), ai=claude.available(), provider=claude.provider(),
-                    styles=list(get_args(Style)))
+                    styles=list(get_args(Style)), video_styles=list(get_args(VideoStyle)))
 
     @api.post("/projects", status_code=201)
     def create(body: CreateProject) -> Project:

@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 
+VideoStyle = Literal["cinematic", "energetic", "minimal", "documentary"]
 Style = Literal["natural", "cinematic", "vibrant", "editorial", "monochrome"]
 
 
@@ -137,24 +138,33 @@ class Selection(StrictModel):
     selected: bool | None
 
 
-class Export(StrictModel):
-    format: Literal["zip", "video"]
+class Film(StrictModel):
     duration: Literal[15, 30, 60] = 30
     resolution: Literal["1920x1080", "1080x1920", "1080x1080", "1280x720"] = "1920x1080"
     fps: Literal[24, 30] = 30
-    style: Literal["cinematic", "energetic", "minimal", "documentary"] = "cinematic"
-    title: str = Field("", max_length=100)
-    subtitle: str = Field("", max_length=150)
-    closing: str = Field("", max_length=100)
-    music_id: str | None = Field(None, pattern=r"^[a-f0-9]{32}$")
+    style: VideoStyle = Field("cinematic", validation_alias=AliasChoices("style", "video_style"))
+    title: str | None = Field(None, max_length=100)
+    subtitle: str | None = Field(None, max_length=150)
+    closing: str | None = Field(None, max_length=100)
 
+    @model_validator(mode="after")
+    def check_cards(self):
+        for value in (self.title, self.subtitle, self.closing):
+            if value and not value.strip():
+                raise ValueError("Title card text cannot contain only whitespace")
+        if self.subtitle and not self.title:
+            raise ValueError("Enter a title before adding a subtitle")
+        return self
+
+
+class Export(Film):
+    format: Literal["zip", "video"]
+    music_id: str | None = Field(None, pattern=r"^[a-f0-9]{32}$")
 
     @model_validator(mode="after")
     def check_export(self):
         if self.format == "zip" and self.model_fields_set - {"format"}:
             raise ValueError("Movie options require video format")
-        if self.subtitle.strip() and not self.title.strip():
-            raise ValueError("Enter a title before adding a subtitle")
         return self
 
 
@@ -198,3 +208,4 @@ class Health(StrictModel):
     ai: bool
     provider: str
     styles: list[Style]
+    video_styles: list[VideoStyle]

@@ -1104,14 +1104,6 @@
       },
       "Export": {
         "properties": {
-          "format": {
-            "type": "string",
-            "enum": [
-              "zip",
-              "video"
-            ],
-            "title": "Format"
-          },
           "duration": {
             "type": "integer",
             "enum": [
@@ -1154,22 +1146,48 @@
             "default": "cinematic"
           },
           "title": {
-            "type": "string",
-            "maxLength": 100,
-            "title": "Title",
-            "default": ""
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
           },
           "subtitle": {
-            "type": "string",
-            "maxLength": 150,
-            "title": "Subtitle",
-            "default": ""
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
           },
           "closing": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing"
+          },
+          "format": {
             "type": "string",
-            "maxLength": 100,
-            "title": "Closing",
-            "default": ""
+            "enum": [
+              "zip",
+              "video"
+            ],
+            "title": "Format"
           },
           "music_id": {
             "anyOf": [
@@ -1255,6 +1273,19 @@
             },
             "type": "array",
             "title": "Styles"
+          },
+          "video_styles": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "cinematic",
+                "energetic",
+                "minimal",
+                "documentary"
+              ]
+            },
+            "type": "array",
+            "title": "Video Styles"
           }
         },
         "additionalProperties": false,
@@ -1264,7 +1295,8 @@
           "video",
           "ai",
           "provider",
-          "styles"
+          "styles",
+          "video_styles"
         ],
         "title": "Health"
       },

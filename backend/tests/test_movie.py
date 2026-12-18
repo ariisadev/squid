@@ -35,13 +35,16 @@ def test_stages_selected_edits_once_in_order(tmp_path, monkeypatch):
     monkeypatch.setattr(movie, "find_tool", lambda name: name)
     monkeypatch.setattr(movie, "_run_worker", lambda directory, _progress: movie._worker(directory))
 
-    def render(original, recipe):
+    def render(original, recipe, max_side):
+        assert max_side == 3072
         rendered.append((original, recipe))
         return original.name.encode()
 
     monkeypatch.setattr(movie.media, "render", render)
 
-    def generate(images, output, **options):
+    def generate(images, output, duration, resolution, fps, **options):
+        options.update(duration=duration, resolution=resolution, fps=fps)
+        assert options["colour_grade"] is False
         assert [Path(path).read_bytes() for path in images] == [b"z.png", b"a.png"]
         assert {k: options[k] for k in ("duration", "resolution", "fps", "style", "title", "subtitle", "closing")} == {
             "duration": 60, "resolution": "1080x1920", "fps": 24, "style": "documentary",
@@ -51,7 +54,8 @@ def test_stages_selected_edits_once_in_order(tmp_path, monkeypatch):
         Path(output).write_bytes(b"video")
         return {"success": True, "warnings": ["test warning"]}
 
-    monkeypatch.setattr(movie, "generate_aftermovie", generate)
+    monkeypatch.setattr(movie.media, "video_available", lambda: True)
+    monkeypatch.setattr(movie.media, "generate_aftermovie", generate)
 
     def verify(path, ffprobe, received, has_music):
         assert path.read_bytes() == b"video"
@@ -71,11 +75,12 @@ def test_renderer_failure_discards_unverified_draft(photo, tmp_path, monkeypatch
     monkeypatch.setattr(movie, "find_tool", lambda name: name)
     monkeypatch.setattr(movie, "_run_worker", lambda directory, _progress: movie._worker(directory))
 
-    def fail(_images, output, **_options):
+    def fail(_images, output, *_args, **_options):
         Path(output).write_bytes(b"incomplete")
         return {"success": False, "error": "encoding failed"}
 
-    monkeypatch.setattr(movie, "generate_aftermovie", fail)
+    monkeypatch.setattr(movie.media, "video_available", lambda: True)
+    monkeypatch.setattr(movie.media, "generate_aftermovie", fail)
     output = tmp_path / "output.mp4"
     with pytest.raises(RuntimeError, match="encoding failed"):
         movie.render_movie([(_frame(photo), Recipe())], output, lambda *_: None,

@@ -66,7 +66,7 @@ class Runner:
             music = None
             if kind == "video":
                 if not movie.available():
-                    raise HTTPException(503, "Video requires FFmpeg, FFprobe and a working H.264 encoder.")
+                    raise HTTPException(503, "Video requires FFmpeg, FFprobe and working MP4 and AAC encoders.")
                 if export.music_id:
                     music = self.store.root / pid / ("music-" + export.music_id + ".wav")
                     if not music.is_file() or music.is_symlink():

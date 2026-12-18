@@ -11,7 +11,6 @@ import wave
 from functools import lru_cache
 from pathlib import Path
 
-from .aftermovie import generate_aftermovie
 from .aftermovie.renderer import encode_command, find_tool, pick_encoder, probe_video
 from .aftermovie.audio import filter_chain
 from .contracts import Export, Frame, Progress, Recipe
@@ -82,29 +81,15 @@ def _worker(directory: Path) -> None:
     if not find_tool("ffmpeg") or not ffprobe:
         raise RuntimeError("Video export needs FFmpeg and FFprobe")
 
-    def report(fraction: float) -> None:
-        print(f"{fraction:.6f}", flush=True)
-
-    staged = []
-    items = request["items"]
-    for index, (original, recipe) in enumerate(items, 1):
-        jpeg = directory / f"photo-{index:04d}.jpg"
-        jpeg.write_bytes(media.render(Path(original), Recipe.model_validate(recipe)))
-        staged.append(str(jpeg))
-        report(0.15 * index / len(items))
+    def report(_stage: str, fraction: float) -> None:
+        print(f"{fraction * 0.95:.6f}", flush=True)
 
     draft = directory / "movie.mp4"
     music = request["music"]
-    result = generate_aftermovie(
-        staged, str(draft), duration=settings.duration, resolution=settings.resolution,
-        fps=settings.fps, style=settings.style, title=settings.title, subtitle=settings.subtitle,
-        closing=settings.closing, music_path=music,
-        progress_callback=lambda fraction, _stage: report(0.15 + 0.80 * fraction),
-    )
-    if result.get("success") is not True:
-        raise RuntimeError(result.get("error") or "Aftermovie rendering failed")
+    items = [(Path(original), Recipe.model_validate(recipe)) for original, recipe in request["items"]]
+    warnings = media.video(items, draft, report, settings, music)
     _verify(draft, ffprobe, settings, music is not None)
-    (directory / "warnings.json").write_text(json.dumps(result.get("warnings", [])))
+    (directory / "warnings.json").write_text(json.dumps(warnings))
 
 
 def _wait_for_worker(process: subprocess.Popen, progress: Progress) -> int:
