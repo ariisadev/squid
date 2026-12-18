@@ -90,7 +90,7 @@ function Page() {
         <nav>
           <Link className="brand" to="/">
             <img src="/favicon.svg" width="28" alt="" />
-            SQUID
+            Squid
           </Link>
           <select
             aria-label="Current project"

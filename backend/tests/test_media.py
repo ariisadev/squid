@@ -122,4 +122,4 @@ def test_video_cancels_encoding_without_publishing(photo: Path, tmp_path: Path):
     with pytest.raises(InterruptedError, match="cancelled"):
         media.video([(_frame(photo), Recipe())], output, cancel)
     assert output.read_bytes() == b"existing"
-    assert not list(tmp_path.glob(".afterflash-video-*"))
+    assert not list(tmp_path.glob(".squid-video-*"))

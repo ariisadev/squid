@@ -1,4 +1,4 @@
-# Running SQUID locally
+# Running Squid locally
 
 Start this API separately from the studio. Run these commands from the project root on Linux. For a fresh checkout use Python 3.14 and install the pinned packages first.
 
@@ -26,7 +26,7 @@ Open [Swagger UI](http://127.0.0.1:8000/docs) or use [the API guide](../API.md).
 Set environment variables in the backend shell before starting Uvicorn. Restart the server after changing them. Alternatively copy .env.example to .env beside requirements.txt. The server loads the five provider variables automatically. Shell values take priority. Keep keys out of Git and Vite. Never prefix credentials with VITE_.
 
 - Anthropic uses ANTHROPIC_API_KEY and an optional ANTHROPIC_MODEL override.
-- For an OpenAI-compatible gateway, set OPENAI_BASE_URL to the supplied HTTPS API root including any version prefix, OPENAI_MODEL to the exact vision and function-calling model ID, and OPENAI_API_KEY to that gateway's secret. For direct OpenAI access, use OPENAI_BASE_URL=https://api.openai.com/v1 and OPENAI_MODEL=gpt-6.3-astra. SQUID uses Responses for Astra and Chat Completions for other compatible model IDs. Setting the base selects this provider and disables fallback to Anthropic. Only local loopback services may use HTTP.
+- For an OpenAI-compatible gateway, set OPENAI_BASE_URL to the supplied HTTPS API root including any version prefix, OPENAI_MODEL to the exact vision and function-calling model ID, and OPENAI_API_KEY to that gateway's secret. For direct OpenAI access, use OPENAI_BASE_URL=https://api.openai.com/v1 and OPENAI_MODEL=gpt-6.3-astra. Squid uses Responses for Astra and Chat Completions for other compatible model IDs. Setting the base selects this provider and disables fallback to Anthropic. Only local loopback services may use HTTP.
 - The API reports configuration via /api/health. That check does not contact the provider. The consent label names the destination. Each opted-in analysis sends up to 12 numbered metadata-free thumbnails and settings. Editing sends one rendered preview, instruction, recipe and at most four prior exchanges. Responses are validated and cached per project. Unsupported operations and invalid output cannot execute commands.
 - Use this explicit live check only with a sample authorized for transmission. It requests the gateway model list if available, then makes one uncached vision request using the studio pipeline. It exits unsuccessfully on local fallback. When listing is supported you can omit OPENAI_MODEL initially to discover available IDs without sending the image.
 

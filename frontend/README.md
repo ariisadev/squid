@@ -1,4 +1,4 @@
-# SQUID studio
+# Squid studio
 
 Start the [local API](../backend/README.md) first. Use Node 24, then run these commands inside `frontend/`.
 

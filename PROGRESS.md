@@ -1,4 +1,4 @@
-# SQUID integration progress
+# Squid integration progress
 
 ## Completed
 

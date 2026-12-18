@@ -1,4 +1,4 @@
-"""Local HTTP integration tests for the Afterflash API."""
+"""Local HTTP integration tests for the Squid API."""
 from io import BytesIO
 from threading import Event
 from time import monotonic, sleep

@@ -515,7 +515,7 @@ def video(items: list[tuple[Frame, Recipe]], output: Path, progress: Progress) -
         items = [items[round(shot * (len(items) - 1) / (count - 1))] for shot in range(count)]
 
     output = output.resolve()
-    with tempfile.TemporaryDirectory(prefix=".afterflash-video-", dir=output.parent) as temp:
+    with tempfile.TemporaryDirectory(prefix=".squid-video-", dir=output.parent) as temp:
         directory = Path(temp)
         command = [
             ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin",

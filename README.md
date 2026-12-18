@@ -1,6 +1,6 @@
-# SQUID
+# Squid
 
-SQUID turns a folder of event photos into a curated, edited set of full-resolution JPEGs. It groups duplicates and bursts, balances image quality with visual variety and timing, then applies reversible edits. The photography workflow runs locally without an API key.
+Squid turns a folder of event photos into a curated, edited set of full-resolution JPEGs. It groups duplicates and bursts, balances image quality with visual variety and timing, then applies reversible edits. The photography workflow runs locally without an API key.
 
 [API guide and examples](API.md) · [OpenAPI JSON](openapi.json) · [Backend configuration](backend/README.md)
 
@@ -24,7 +24,7 @@ npm ci
 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Open [SQUID](http://127.0.0.1:5173). Start a **New Shoot**, import photos, and choose assisted analysis to review the recommendations. Keep or reject photos in Cull. In Edit, change a slider, compare the live rendering with Split and click **Apply**. The filmstrip remembers drafts in this tab. The photo assistant can preview a single edit or a common grade across selected photos with explicit provider consent. Autonomous instructions save immediately. Export a full-size ZIP or a titled MP4 with optional music. Earlier versions remain downloadable under previous snapshots.
+Open [Squid](http://127.0.0.1:5173). Start a **New Shoot**, import photos, and choose assisted analysis to review the recommendations. Keep or reject photos in Cull. In Edit, change a slider, compare the live rendering with Split and click **Apply**. The filmstrip remembers drafts in this tab. The photo assistant can preview a single edit or a common grade across selected photos with explicit provider consent. Autonomous instructions save immediately. Export a full-size ZIP or a titled MP4 with optional music. Earlier versions remain downloadable under previous snapshots.
 
 Open [the interactive API](http://127.0.0.1:8000/docs) to try the workflow without a frontend. Check [health and capabilities](http://127.0.0.1:8000/api/health) to see whether optional AI and video features are configured.
 
@@ -73,7 +73,7 @@ Read the [studio guide](frontend/README.md) for browser tests and the VITE_API_O
 
 SQLite, original photographs, thumbnails, cached results and downloads live in the ignored `.afterflash/` directory. Set `SQUID_DATA` (legacy `AFTERFLASH_DATA` also works) to a private absolute path to change it. Deleting a project removes its server copies and exports.
 
-Camera RAW import uses rawpy and LibRaw for supported DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2 and other camera files. SQUID retains the original and develops it once with camera white balance to a lossless 8-bit sRGB PNG for editing. This is a rendered workflow without sensor-level exposure recovery. Allow extra disk space. Support depends on the camera and compression. RAW limits are 128 MiB and 64 MP.
+Camera RAW import uses rawpy and LibRaw for supported DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2 and other camera files. Squid retains the original and develops it once with camera white balance to a lossless 8-bit sRGB PNG for editing. This is a rendered workflow without sensor-level exposure recovery. Allow extra disk space. Support depends on the camera and compression. RAW limits are 128 MiB and 64 MP.
 
 Copy [.env.example](.env.example) to .env at the repository root and restart the API after changing provider values. The [server guide](backend/README.md) covers Anthropic and OpenAI-compatible vision providers and a single-image connection test. Consent is per request. Local analysis, manual adjustments and exports work without a key.
 

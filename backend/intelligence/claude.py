@@ -55,7 +55,7 @@ _request_lock = Lock()
 _ANALYSIS_PROMPT = (
     "You are editing a chronological event photo story. Compare the numbered thumbnails. "
     "For every thumbnail, use the tool to return its number, a concise visible event moment, "
-    "a significance score from 0 to 1, and a SQUID style or null. Use the user's "
+    "a significance score from 0 to 1, and a Squid style or null. Use the user's "
     "preferences and selection target to judge which moments add distinct story value. "
     "Keep significance separate from technical quality and score redundant views lower. "
     "Use consistent moment labels for views of the same visible action. Suggest a style "

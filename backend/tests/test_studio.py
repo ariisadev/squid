@@ -1,4 +1,4 @@
-"""Regression coverage for SQUID editor and export state."""
+"""Regression coverage for Squid editor and export state."""
 from io import BytesIO
 from zipfile import ZipFile
 

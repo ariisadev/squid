@@ -81,7 +81,7 @@ def test_renderer_failure_discards_unverified_draft(photo, tmp_path, monkeypatch
         movie.render_movie([(_frame(photo), Recipe())], output, lambda *_: None,
                            Export(format="video"), None)
     assert not output.exists()
-    assert not list(tmp_path.glob(".afterflash-movie-*"))
+    assert not list(tmp_path.glob(".squid-movie-*"))
 
 
 def test_availability_rejects_an_executable_that_does_not_probe(tmp_path, monkeypatch):
@@ -116,7 +116,7 @@ def test_renders_verified_video_with_music(photo, tmp_path):
     assert updates[0] == ("export", 0.0) and updates[-1] == ("export", 1.0)
     assert updates == sorted(updates)
     assert photo.read_bytes() == original
-    assert not list(tmp_path.glob(".afterflash-movie-*"))
+    assert not list(tmp_path.glob(".squid-movie-*"))
 
 
 @pytest.mark.skipif(not movie.available(), reason="FFmpeg with MP4 and AAC support and FFprobe required")
@@ -132,4 +132,4 @@ def test_cancels_during_frame_rendering(photo, tmp_path):
         movie.render_movie([(_frame(photo), Recipe())], output, cancel,
                            Export(format="video", duration=15, resolution="1280x720", fps=24), None)
     assert output.read_bytes() == b"existing video"
-    assert not list(tmp_path.glob(".afterflash-movie-*"))
+    assert not list(tmp_path.glob(".squid-movie-*"))

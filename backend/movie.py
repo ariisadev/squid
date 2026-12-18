@@ -22,7 +22,7 @@ from .processing import media
 def _can_encode(ffmpeg: str, ffprobe: str) -> bool:
     # Exercise the renderer's encoder, filters and audio muxer before advertising video.
     try:
-        with tempfile.TemporaryDirectory(prefix="afterflash-video-check-") as temp:
+        with tempfile.TemporaryDirectory(prefix="squid-video-check-") as temp:
             movie = str(Path(temp) / "check.mp4")
             sound = str(Path(temp) / "check.wav")
             with wave.open(sound, "wb") as audio:
@@ -155,7 +155,7 @@ def render_movie(
         raise ValueError("Video export requires at least one selected photo")
     progress("export", 0.0)
     output = output.absolute()
-    with tempfile.TemporaryDirectory(prefix=".afterflash-movie-", dir=output.parent) as temp:
+    with tempfile.TemporaryDirectory(prefix=".squid-movie-", dir=output.parent) as temp:
         directory = Path(temp)
         request = {
             "items": [(str(frame.original.absolute()), recipe.model_dump()) for frame, recipe in items],

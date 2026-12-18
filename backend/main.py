@@ -1,4 +1,4 @@
-"""SQUID local API. Run one Uvicorn process per data directory."""
+"""Squid local API. Run one Uvicorn process per data directory."""
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
@@ -76,7 +76,7 @@ def create_app(root: Path | None = None) -> FastAPI:
         finally:
             runner.pool.shutdown(wait=True, cancel_futures=False)
 
-    app = FastAPI(title="SQUID", version="1.1", lifespan=lifespan)
+    app = FastAPI(title="Squid", version="1.1", lifespan=lifespan)
     app.add_middleware(LocalRequests)
     app.add_middleware(CORSMiddleware, allow_origins=ORIGINS,
                        allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type"])
@@ -177,7 +177,7 @@ def create_app(root: Path | None = None) -> FastAPI:
         path = store.root / item.project_id / f"{item.id}.{ext}"
         if not path.is_file():
             raise HTTPException(404, "Export missing")
-        return FileResponse(path, media_type=mime, filename=f"SQUID.{ext}")
+        return FileResponse(path, media_type=mime, filename=f"Squid.{ext}")
 
     @api.patch(photo + "/selection", response_model=Photo)
     def selection(pid: str, fid: str, body: Selection):

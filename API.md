@@ -1,4 +1,4 @@
-# SQUID HTTP API
+# Squid HTTP API
 
 Use http://127.0.0.1:8000/api from React + Vite. CORS allows http://localhost:5173 and http://127.0.0.1:5173. Interactive docs at [/docs](http://127.0.0.1:8000/docs), schemas at [/openapi.json](http://127.0.0.1:8000/openapi.json). Single-user local development only. Bind to loopback. Paths below omit /api. All IDs are opaque strings. All bodies are JSON except multipart uploads. Times are UTC ISO 8601 unless noted.
 

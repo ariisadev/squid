@@ -156,7 +156,7 @@ try {
   await page.locator("a[download]").first().waitFor();
   await page.locator("[name=duration]").selectOption("15");
   await page.locator("[name=fps]").selectOption("24");
-  await page.locator("[name=title]").fill("SQUID Linz");
+  await page.locator("[name=title]").fill("Squid Linz");
   await page
     .locator("[name=music]")
     .setInputFiles(process.env.SQUID_DATA + "/tone.wav");

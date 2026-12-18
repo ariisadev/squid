@@ -75,7 +75,7 @@ export async function request<T>(
         : {}),
   }).catch(() => {
     throw Error(
-      "SQUID cannot reach the local API at " +
+      "Squid cannot reach the local API at " +
         origin +
         ". Check that the backend is running.",
     );

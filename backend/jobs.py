@@ -162,7 +162,7 @@ class Runner:
         except Exception as exc:
             cancelled = isinstance(exc, Cancelled) or event.is_set()
             if not cancelled:
-                logging.exception("SQUID job %s failed", jid)
+                logging.exception("Squid job %s failed", jid)
             failure = ("Video rendering failed. Check your soundtrack, FFmpeg and available disk space."
                        if job.kind == "video" else "Processing failed. Check server logs and retry.")
             with self.store.connection(True) as db:
@@ -220,5 +220,5 @@ class Runner:
             for index, record in enumerate(records, 1):
                 progress("export", (index - 1) / len(records))
                 original = self.store.frame(record).original
-                archive.writestr(f"SQUID-{index:03d}.jpg", media.render(original, record.recipe))
+                archive.writestr(f"Squid-{index:03d}.jpg", media.render(original, record.recipe))
             progress("export", 1)
