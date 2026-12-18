@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   createBrowserRouter,
   RouterProvider,
@@ -10,13 +10,18 @@ import {
   useRouteError,
 } from "react-router-dom";
 import {
+  ChevronLeft,
+  ChevronRight,
+  SlidersHorizontal,
+  Pencil,
+  Trash2,
   Plus,
   Images,
   UploadCloud,
   Check,
   X,
   Download,
-  Sparkles,
+  ScanLine,
   ArrowRight,
   Film,
   Archive,
@@ -76,6 +81,7 @@ async function request<T>(
           }
         : {}),
   });
+  if (response.status === 204 && method === "DELETE") return undefined as T;
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) {
     const d = result?.detail;
@@ -121,13 +127,12 @@ function Page() {
       <header>
         <nav>
           <Link className="brand" to="/">
-            <img src="/favicon.svg" width="38" />
+            <img src="/favicon.svg" width="28" alt="" />
             SQUID
           </Link>
-          <Link to="/">
+          <Link aria-current={!page ? "page" : undefined} to="/">
             <FolderOpen /> Projects
           </Link>
-          <small className="ml-auto">● Local studio</small>
         </nav>
       </header>
       <main>
@@ -202,6 +207,7 @@ function Studio({
   const [error, setError] = useState("");
   const [name, setName] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  const [inspect, show] = useState<string>();
   const [filter, setFilter] = useState("All");
   const [job, setJob] = useState(jobs.find(active));
   const [projectPath, setPath] = useState(project ? path : "");
@@ -253,21 +259,23 @@ function Studio({
   if (!page)
     return (
       <>
-        <div className="hero">
-          <small>PHOTO WORKSPACE</small>
-          <h1>My shoots</h1>
+        <div className="heading library">
+          <h1>
+            Projects <span>{projects.length}</span>
+          </h1>
           <Link className="primary" to="/new">
             <Plus />
             New Shoot
           </Link>
         </div>
-        <h2>
-          Projects <span>{projects.length}</span>
-        </h2>
+
         {projects.length ? (
           <div className="gallery">
             {projects.map((p) => (
-              <Cover key={p.id} project={p} />
+              <div className="project" key={p.id}>
+                <Cover project={p} />
+                <DeleteProject project={p} />
+              </div>
             ))}
           </div>
         ) : (
@@ -332,7 +340,7 @@ function Studio({
   }
   function selection(f: Photo) {
     return (
-      <div className="flex gap-2">
+      <div className="flags">
         <button
           aria-label="Keep"
           aria-pressed={f.override === true}
@@ -358,37 +366,72 @@ function Studio({
       </div>
     );
   }
+  const current = items.find((f) => f.id === inspect);
+  const visible = items.filter(
+    (f) =>
+      filter === "All" ||
+      (filter === "Selected"
+        ? f.selected
+        : !f.selected && (f.metrics || f.override === false)),
+  );
   const latest = job || jobs[0];
   const working = job && active(job);
   return (
     <>
-      <h1>{project?.name || "New Shoot"}</h1>
-      {project && !working && (
-        <div className="tabs">
-          {["upload", "analysis", "cull", "edit", "export"].map((t) => (
-            <Link aria-current={page === t} key={t} to={root + t}>
-              {t}
-            </Link>
-          ))}
-        </div>
-      )}
+      <div className="heading">
+        <h1>{project?.name || "New Shoot"}</h1>
+        {project && !working && (
+          <div className="steps">
+            {["upload", "analysis", "cull", "edit", "export"].map((t) => (
+              <Link aria-current={page === t} key={t} to={root + t}>
+                {t}
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
       {error && <p role="alert">{error}</p>}
-      {latest && !working && (
-        <p role="status">
-          {latest.error ||
-            (latest.status === "cancelled" ? "Job cancelled" : "")}{" "}
-          {latest.warnings.join(" ")}
+      {latest &&
+        !working &&
+        (latest.error ||
+          latest.status === "cancelled" ||
+          latest.warnings.length > 0) && (
+          <p role="status">
+            {latest.error ||
+              (latest.status === "cancelled" ? "Job cancelled" : "")}{" "}
+            {latest.warnings.join(" ")}
+          </p>
+        )}
+      {!working &&
+        latest?.status === "succeeded" &&
+        (page === "export" || page === "cull") && (
+          <p className="complete" role="status">
+            <Check />{" "}
+            {latest.download_url ? "Export ready" : "Analysis complete"}
+          </p>
+        )}
+      {busy && (
+        <p className="saving" role="status">
+          {busy}…
         </p>
       )}
-      {busy && <p role="status">{busy}…</p>}
       <fieldset disabled={!!busy}>
         {working ? (
           <section className="panel">
             <h2>
               {job.kind} · {job.stage}
             </h2>
-            <h1>{job.progress}%</h1>
-            <progress value={job.progress} max="100" />
+            <strong role="status">{job.progress}%</strong>
+            {job.warnings.map((w, i) => (
+              <p role="status" key={i}>
+                {w}
+              </p>
+            ))}
+            <progress
+              aria-label="Job progress"
+              value={job.progress}
+              max="100"
+            />
             <button
               disabled={job.status === "cancelling"}
               onClick={() =>
@@ -431,7 +474,8 @@ function Studio({
               <h3>Drop photos here or browse</h3>
               <p>JPEG, PNG or WebP · 25 MiB and 40 MP each</p>
               <input
-                hidden
+                className="sr-only"
+                aria-label="Browse photos"
                 type="file"
                 multiple
                 accept="image/jpeg,image/png,image/webp"
@@ -444,17 +488,24 @@ function Studio({
             <p>
               {uploaded} uploaded · {files.length} queued
             </p>
-            <div className="max-h-44 overflow-auto">
-              {files.map((f, i) => (
-                <button
-                  key={i}
-                  onClick={() => setFiles(files.filter((_, k) => k !== i))}
-                >
-                  {f.name}
-                  <X />
-                </button>
-              ))}
-            </div>
+            {files.length > 0 && (
+              <>
+                <progress
+                  aria-label="Photos uploaded"
+                  max={uploaded + files.length}
+                  value={uploaded}
+                />
+                <div className="queue">
+                  {files.map((f, i) => (
+                    <ImportPreview
+                      key={i + f.name}
+                      file={f}
+                      remove={() => setFiles(files.filter((_, k) => k !== i))}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
             <button
               className="primary"
               disabled={
@@ -471,7 +522,7 @@ function Studio({
           </Link>
         ) : page === "analysis" ? (
           <form
-            className="panel"
+            className="panel config"
             onSubmit={(e) => {
               e.preventDefault();
               const d = Object.fromEntries(new FormData(e.currentTarget));
@@ -481,6 +532,7 @@ function Studio({
                     ...d,
                     target_count: Number(d.target_count) || null,
                     allow_ai: !!d.allow_ai,
+                    auto_export: !!d.auto_export,
                   }),
                 ),
               );
@@ -488,7 +540,7 @@ function Studio({
           >
             <h2>Analyze {items.length} photos</h2>
             <label>
-              Style
+              Editing style
               <select name="style">
                 {health.styles.map((s) => (
                   <option key={s}>{s}</option>
@@ -496,10 +548,10 @@ function Studio({
               </select>
             </label>
             <label>
-              Mode
+              Selection mode
               <select name="mode">
                 <option value="autonomous">
-                  Autonomous · Apply edits automatically
+                  Autonomous · Save edits automatically
                 </option>
                 <option value="assisted">
                   Assisted · Review suggested edits first
@@ -530,8 +582,12 @@ function Studio({
                 ? "Allow Anthropic AI to receive up to 12 thumbnails, preferences and shoot settings for this analysis."
                 : "AI unavailable · Analysis runs locally"}
             </label>
+            <label>
+              <input type="checkbox" name="auto_export" /> Create a ZIP after
+              analysis
+            </label>
             <button className="primary">
-              <Sparkles />
+              <ScanLine />
               Start analysis
             </button>
           </form>
@@ -566,48 +622,71 @@ function Studio({
                 Run analysis for scores and recommendations →
               </Link>
             )}
-            <div className="gallery">
-              {items
-                .filter(
-                  (f) =>
-                    filter === "All" ||
-                    (filter === "Selected"
-                      ? f.selected
-                      : !f.selected && (f.metrics || f.override === false)),
-                )
-                .map((f) => (
-                  <article className="card" key={f.id}>
-                    <Link to={link(f)}>
-                      <img
-                        loading="lazy"
-                        src={api + path + "/photos/" + f.id + "/thumbnail"}
-                        alt={f.filename}
-                      />
+
+            <div className="sheet">
+              {visible.map((f) => (
+                <article key={f.id} data-selected={f.selected}>
+                  <button
+                    className="thumb"
+                    aria-label={"Inspect " + f.filename}
+                    title={"Inspect " + f.filename}
+                    onClick={() => show(f.id)}
+                  >
+                    <img
+                      loading="lazy"
+                      src={api + path + "/photos/" + f.id + "/thumbnail"}
+                      alt={f.filename}
+                    />
+                    {f.selected && <Check />}
+                  </button>
+                  <div className="meta">
+                    <span title={f.filename}>{f.filename}</span>
+                    {f.metrics && (
+                      <output title="Quality">
+                        {Math.round(f.metrics.quality * 100)}%
+                      </output>
+                    )}
+                    <Link
+                      aria-label={"Edit " + f.filename}
+                      title="Edit photo"
+                      to={link(f)}
+                    >
+                      <Pencil />
                     </Link>
-                    <section>
-                      <h3>{f.filename}</h3>
-                      <p>
-                        {f.selected
-                          ? "Selected"
-                          : f.metrics || f.override === false
-                            ? "Rejected"
-                            : "Unrated"}{" "}
-                        {f.metrics &&
-                          " · Quality " +
-                            Math.round(f.metrics.quality * 100) +
-                            "%"}
-                      </p>
-                      {selection(f)}
-                      {f.reasons.length > 0 && (
-                        <details>
-                          <summary>Analysis</summary>
-                          {f.reasons.join(" · ")}
-                        </details>
-                      )}
-                    </section>
-                  </article>
-                ))}
+                  </div>
+                  <div className="meta">
+                    <small>
+                      {f.selected
+                        ? "Selected"
+                        : f.metrics || f.override === false
+                          ? "Rejected"
+                          : "Unrated"}
+                    </small>
+                    {selection(f)}
+                  </div>
+                  {f.reasons.length > 0 && (
+                    <details>
+                      <summary>Analysis</summary>
+                      {f.reasons.join(" · ")}
+                    </details>
+                  )}
+                </article>
+              ))}
             </div>
+            {current && (
+              <Inspector
+                photo={current}
+                photos={visible.includes(current) ? visible : items}
+                path={path}
+                show={show}
+              >
+                {selection(current)}
+                <Link className="primary" to={link(current)}>
+                  Edit
+                </Link>
+                {error && <p role="alert">{error}</p>}
+              </Inspector>
+            )}
           </>
         ) : page === "edit" ? (
           <>
@@ -631,13 +710,16 @@ function Studio({
                 Export <ArrowRight />
               </Link>
             </div>
-            <Editor
-              key={focus.id + JSON.stringify(focus.recipe)}
-              photo={focus}
-              styles={health.styles}
-              url={api + path + "/photos/" + focus.id + "/preview"}
-              save={(data) => patch(focus, "recipe", data)}
-            />
+            <div className="studio">
+              <Editor
+                key={focus.id + JSON.stringify(focus.recipe)}
+                photo={focus}
+                styles={health.styles}
+                url={api + path + "/photos/" + focus.id + "/preview"}
+                save={(data) => patch(focus, "recipe", data)}
+              />
+              <Filmstrip photos={items} focus={focus} path={path} link={link} />
+            </div>
           </>
         ) : (
           <section className="panel">
@@ -705,13 +787,25 @@ function Editor({
   save: (data: unknown) => void;
 }) {
   const [r, set] = useState(photo.recipe);
-  const [split, move] = useState(50);
+  const [loaded, loadedCount] = useState(0);
+  const [failed, fail] = useState(false);
+  const previewProps = {
+    onLoad: () => loadedCount((n) => n + 1),
+    onError: () => fail(true),
+  };
+  const [split, move] = useState(0);
   return (
-    <div className="studio">
-      <div>
+    <>
+      <div className="canvas">
         <div className="compare">
-          <img src={url + "?variant=original"} alt="Before" />
+          {failed ? (
+            <p role="alert">Preview unavailable</p>
+          ) : (
+            loaded < 2 && <p role="status">Loading previews…</p>
+          )}
+          <img {...previewProps} src={url + "?variant=original"} alt="Before" />
           <img
+            {...previewProps}
             style={{ clipPath: "inset(0 0 0 " + split + "%)" }}
             src={
               url +
@@ -720,7 +814,7 @@ function Editor({
             }
             alt="After"
           />
-          <i style={{ left: split + "%" }} />
+          {split > 0 && <i style={{ left: split + "%" }} />}
         </div>
         <input
           aria-label="Comparison position"
@@ -733,8 +827,10 @@ function Editor({
           <span>After · Saved edits</span>
         </div>
       </div>
-      <section className="panel">
-        <h3>Recipe</h3>
+      <section className="adjust">
+        <h3>
+          <SlidersHorizontal /> Adjustments
+        </h3>
         <select
           aria-label="Style"
           value={r.style}
@@ -747,7 +843,7 @@ function Editor({
         {(["exposure", "contrast", "saturation", "warmth"] as const).map(
           (k) => (
             <label key={k}>
-              {k} {r[k]}
+              {k} <output>{r[k].toFixed(2)}</output>
               <input
                 type="range"
                 min={k === "exposure" ? -2 : k === "warmth" ? -1 : 0}
@@ -789,6 +885,181 @@ function Editor({
           Reset recipe
         </button>
       </section>
+    </>
+  );
+}
+
+function Filmstrip({
+  photos,
+  focus,
+  path,
+  link,
+}: {
+  photos: Photo[];
+  focus: Photo;
+  path: string;
+  link: (photo: Photo) => string;
+}) {
+  const ref = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [focus.id]);
+  return (
+    <div className="strip">
+      {photos.map((f) => (
+        <Link
+          ref={focus === f ? ref : null}
+          aria-current={focus === f}
+          title={f.filename}
+          key={f.id}
+          to={link(f)}
+        >
+          <img
+            loading="lazy"
+            src={api + path + "/photos/" + f.id + "/thumbnail"}
+            alt={f.filename}
+          />
+          {f.selected && <Check />}
+        </Link>
+      ))}
     </div>
+  );
+}
+function Inspector({
+  photo,
+  photos,
+  path,
+  show,
+  children,
+}: {
+  photo: Photo;
+  photos: Photo[];
+  path: string;
+  show: (id?: string) => void;
+  children: React.ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [zoom, setZoom] = useState(false);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  const index = photos.indexOf(photo);
+  function step(n: number) {
+    show(photos[(index + n + photos.length) % photos.length].id);
+    setZoom(false);
+  }
+  return (
+    <dialog
+      ref={dialog}
+      aria-label="Inspect original"
+      onClose={() => show()}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft") step(-1);
+        if (e.key === "ArrowRight") step(1);
+      }}
+    >
+      <div className="bar">
+        <button aria-label="Previous" onClick={() => step(-1)}>
+          <ChevronLeft />
+        </button>
+        {index + 1} / {photos.length}
+        <button aria-label="Next" onClick={() => step(1)}>
+          <ChevronRight />
+        </button>
+        <span>{photo.filename}</span>
+        <button onClick={() => setZoom(!zoom)}>{zoom ? "Fit" : "100%"}</button>
+        <button aria-label="Close" onClick={() => show()}>
+          <X />
+        </button>
+      </div>
+      <div className={zoom ? "loupe zoom" : "loupe"}>
+        <img
+          key={photo.id}
+          src={api + path + "/photos/" + photo.id + "/preview?variant=original"}
+          alt={photo.filename}
+        />
+      </div>
+      <div className="bar">
+        <span>
+          {photo.selected
+            ? "Selected"
+            : photo.metrics || photo.override === false
+              ? "Rejected"
+              : "Unrated"}{" "}
+          {photo.metrics && Math.round(photo.metrics.quality * 100) + "%"}
+        </span>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+function DeleteProject({ project }: { project: Project }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const navigate = useNavigate();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  async function remove() {
+    setPending(true);
+    try {
+      await request<void>("/projects/" + project.id, undefined, "DELETE");
+      ref.current?.close();
+      await navigate("/", { replace: true });
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <>
+      <button
+        className="delete"
+        aria-label={"Delete " + project.name}
+        onClick={() => ref.current?.showModal()}
+      >
+        <Trash2 />
+      </button>
+      <dialog
+        ref={ref}
+        className="confirm"
+        aria-label="Delete project"
+        onCancel={(e) => {
+          if (pending) e.preventDefault();
+        }}
+      >
+        <h2>Delete {project.name}?</h2>
+        <p>
+          This permanently removes the project, all {project.photo_count}{" "}
+          originals and every export.
+        </p>
+        {error && <p role="alert">{error}</p>}
+        <button disabled={pending} onClick={() => ref.current?.close()}>
+          Cancel
+        </button>
+        <button disabled={pending} onClick={remove}>
+          {pending ? "Deleting…" : "Delete project"}
+        </button>
+      </dialog>
+    </>
+  );
+}
+function ImportPreview({ file, remove }: { file: File; remove: () => void }) {
+  const ref = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    if (ref.current) ref.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return (
+    <button
+      aria-label={"Remove " + file.name}
+      title={"Remove " + file.name}
+      onClick={remove}
+    >
+      <img ref={ref} alt="" loading="lazy" />
+      <X />
+      <span>{file.name}</span>
+    </button>
   );
 }
