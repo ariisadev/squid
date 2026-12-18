@@ -10,6 +10,10 @@ import {
   useRouteError,
 } from "react-router-dom";
 import {
+  LayoutGrid,
+  PanelRight,
+  Maximize,
+  Image as ImageIcon,
   ChevronLeft,
   ChevronRight,
   SlidersHorizontal,
@@ -47,6 +51,9 @@ type Recipe = {
 type Photo = {
   id: string;
   filename: string;
+  width: number;
+  height: number;
+  captured_at: string | null;
   selected: boolean;
   override: boolean | null;
   metrics: null | { quality: number };
@@ -100,7 +107,7 @@ async function load(id?: string) {
   const path = "/projects/" + id;
   const [health, projects, project, photos, jobs] = await Promise.all([
     request<Health>("/health"),
-    id ? [] : request<Project[]>("/projects"),
+    request<Project[]>("/projects"),
     id ? request<Project>(path) : null,
     id ? request<Photo[]>(path + "/photos") : [],
     id ? request<Job[]>(path + "/jobs") : [],
@@ -119,9 +126,20 @@ function Failure() {
     </main>
   );
 }
+const stages = [
+  ["", "Projects", FolderOpen],
+  ["upload", "Import", UploadCloud],
+  ["analysis", "Analyze", ScanLine],
+  ["cull", "Cull", Images],
+  ["edit", "Edit", SlidersHorizontal],
+  ["export", "Export", Download],
+] as const;
 function Page() {
+  const go = useNavigate();
+  const query = useLocation().search;
   const data = useLoaderData<Awaited<ReturnType<typeof load>>>();
   const { page, id } = useParams();
+  const stage = page === "new" ? "upload" : page || "";
   return (
     <>
       <header>
@@ -130,24 +148,90 @@ function Page() {
             <img src="/favicon.svg" width="28" alt="" />
             SQUID
           </Link>
-          <Link aria-current={!page ? "page" : undefined} to="/">
-            <FolderOpen /> Projects
-          </Link>
+          <select
+            aria-label="Current project"
+            value={id || ""}
+            onChange={(e) => {
+              const project = data.projects.find(
+                (p) => p.id === e.target.value,
+              );
+              go(
+                project
+                  ? "/shoot/" +
+                      project.id +
+                      (project.photo_count ? "/cull" : "/upload")
+                  : "/",
+              );
+            }}
+          >
+            <option value="">All projects</option>
+            {data.projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <strong>{stages.find(([key]) => key === stage)?.[1]}</strong>
+          {id && page !== "export" && (
+            <Link className="ml-auto" to={"/shoot/" + id + "/export"}>
+              <Download /> Export
+            </Link>
+          )}
         </nav>
       </header>
-      <main>
-        <Studio
-          key={id + "-" + page + data.jobs[0]?.id + data.jobs[0]?.status}
-          {...data}
-          page={page}
-        />
-      </main>
+      <div className="shell">
+        <aside aria-label="Workflow" className="rail">
+          {stages.map(([key, label, Icon]) => {
+            const content = (
+              <>
+                <Icon />
+                {label}
+              </>
+            );
+            return !id && key && key !== "upload" ? (
+              <span key={key} aria-disabled="true">
+                {content}
+              </span>
+            ) : (
+              <Link
+                aria-current={key === stage ? "page" : undefined}
+                key={key}
+                to={
+                  !key
+                    ? "/"
+                    : !id
+                      ? "/new"
+                      : "/shoot/" +
+                        id +
+                        "/" +
+                        key +
+                        (["edit", "cull"].includes(key) ? query : "")
+                }
+              >
+                {content}
+              </Link>
+            );
+          })}
+        </aside>
+        <main>
+          <Studio
+            key={id + "-" + page + data.jobs[0]?.id + data.jobs[0]?.status}
+            {...data}
+            page={page}
+          />
+        </main>
+      </div>
     </>
   );
 }
 const router = createBrowserRouter(
   ["/", "/:page", "/shoot/:id/:page"].map((path) => ({
     path,
+    shouldRevalidate: ({ currentUrl, nextUrl, defaultShouldRevalidate }) =>
+      currentUrl.pathname === nextUrl.pathname &&
+      currentUrl.search !== nextUrl.search
+        ? false
+        : defaultShouldRevalidate,
     loader: ({ params }) => load(params.id),
     element: <Page />,
     errorElement: <Failure />,
@@ -207,18 +291,21 @@ function Studio({
   const [error, setError] = useState("");
   const [name, setName] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  const [grid, toggleGrid] = useState(false);
+  const [collapsed, collapse] = useState(false);
   const [inspect, show] = useState<string>();
   const [filter, setFilter] = useState("All");
   const [job, setJob] = useState(jobs.find(active));
   const [projectPath, setPath] = useState(project ? path : "");
   const [uploaded, setUploaded] = useState(photos.length);
-  const [items, setItems] = useState(photos);
+  const [items, setItems] = useState<Photo[]>(photos);
   const [drag, setDrag] = useState(false);
   const selected = items.filter((f) => f.selected);
   const root = "/shoot/" + project?.id + "/";
   const link = (f: Photo) => root + "edit?photo=" + encodeURIComponent(f.id);
   const photoId = new URLSearchParams(useLocation().search).get("photo");
-  const focus = items.find((f) => f.id === photoId) || selected[0] || items[0];
+  const initialPhoto = photos.find((f) => f.selected)?.id;
+  const focus = items.find((f) => f.id === (photoId ?? initialPhoto)) || items[0];
   async function run(label: string, fn: () => Promise<void>) {
     setBusy(label);
     setError("");
@@ -374,22 +461,18 @@ function Studio({
         ? f.selected
         : !f.selected && (f.metrics || f.override === false)),
   );
+  const review = visible.find((f) => f.id === photoId) || visible[0];
+  const reviewLink = (f: Photo) =>
+    root + "cull?photo=" + encodeURIComponent(f.id);
   const latest = job || jobs[0];
   const working = job && active(job);
   return (
     <>
-      <div className="heading">
-        <h1>{project?.name || "New Shoot"}</h1>
-        {project && !working && (
-          <div className="steps">
-            {["upload", "analysis", "cull", "edit", "export"].map((t) => (
-              <Link aria-current={page === t} key={t} to={root + t}>
-                {t}
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
+      {!project && (
+        <div className="heading">
+          <h1>New Shoot</h1>
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       {latest &&
         !working &&
@@ -613,7 +696,21 @@ function Studio({
                   }
                 </button>
               ))}
-              <Link className="primary ml-auto" to={root + "edit"}>
+              <button aria-pressed={grid} onClick={() => toggleGrid(!grid)}>
+                {grid ? (
+                  <>
+                    <ImageIcon /> Review
+                  </>
+                ) : (
+                  <>
+                    <LayoutGrid /> Sheet
+                  </>
+                )}
+              </button>
+              <Link
+                className="primary ml-auto"
+                to={review ? link(review) : root + "edit"}
+              >
                 Edit <ArrowRight />
               </Link>
             </div>
@@ -623,62 +720,90 @@ function Studio({
               </Link>
             )}
 
-            <div className="sheet">
-              {visible.map((f) => (
-                <article key={f.id} data-selected={f.selected}>
-                  <button
-                    className="thumb"
-                    aria-label={"Inspect " + f.filename}
-                    title={"Inspect " + f.filename}
-                    onClick={() => show(f.id)}
-                  >
-                    <img
-                      loading="lazy"
-                      src={api + path + "/photos/" + f.id + "/thumbnail"}
-                      alt={f.filename}
-                    />
-                    {f.selected && <Check />}
-                  </button>
-                  <div className="meta">
-                    <span title={f.filename}>{f.filename}</span>
-                    {f.metrics && (
-                      <output title="Quality">
-                        {Math.round(f.metrics.quality * 100)}%
-                      </output>
-                    )}
-                    <Link
-                      aria-label={"Edit " + f.filename}
-                      title="Edit photo"
-                      to={link(f)}
+            {!grid && review ? (
+              <div
+                className={"studio review" + (collapsed ? " collapsed" : "")}
+              >
+                <Review
+                  photo={review}
+                  photos={visible}
+                  path={path}
+                  open={() => show(review.id)}
+                  step={(f) => navigate(reviewLink(f), { replace: true })}
+                  collapsed={collapsed}
+                  collapse={collapse}
+                  override={(v) => patch(review, "selection", { selected: v })}
+                  disabled={!!busy || !!current}
+                >
+                  {selection(review)}
+                </Review>
+                <Filmstrip
+                  photos={visible}
+                  focus={review}
+                  path={path}
+                  link={reviewLink}
+                />
+              </div>
+            ) : (
+              <div className="sheet">
+                {visible.map((f) => (
+                  <article key={f.id} data-selected={f.selected}>
+                    <button
+                      className="thumb"
+                      aria-label={"Inspect " + f.filename}
+                      title={"Inspect " + f.filename}
+                      onClick={() => show(f.id)}
                     >
-                      <Pencil />
-                    </Link>
-                  </div>
-                  <div className="meta">
-                    <small>
-                      {f.selected
-                        ? "Selected"
-                        : f.metrics || f.override === false
-                          ? "Rejected"
-                          : "Unrated"}
-                    </small>
-                    {selection(f)}
-                  </div>
-                  {f.reasons.length > 0 && (
-                    <details>
-                      <summary>Analysis</summary>
-                      {f.reasons.join(" · ")}
-                    </details>
-                  )}
-                </article>
-              ))}
-            </div>
+                      <img
+                        loading="lazy"
+                        src={api + path + "/photos/" + f.id + "/thumbnail"}
+                        alt={f.filename}
+                      />
+                      {f.selected && <Check />}
+                    </button>
+                    <div className="meta">
+                      <span title={f.filename}>{f.filename}</span>
+                      {f.metrics && (
+                        <output title="Quality">
+                          {Math.round(f.metrics.quality * 100)}%
+                        </output>
+                      )}
+                      <Link
+                        aria-label={"Edit " + f.filename}
+                        title="Edit photo"
+                        to={link(f)}
+                      >
+                        <Pencil />
+                      </Link>
+                    </div>
+                    <div className="meta">
+                      <small>
+                        {f.selected
+                          ? "Selected"
+                          : f.metrics || f.override === false
+                            ? "Rejected"
+                            : "Unrated"}
+                      </small>
+                      {selection(f)}
+                    </div>
+                    {f.reasons.length > 0 && (
+                      <details>
+                        <summary>Analysis</summary>
+                        {f.reasons.join(" · ")}
+                      </details>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
             {current && (
               <Inspector
                 photo={current}
                 photos={visible.includes(current) ? visible : items}
                 path={path}
                 show={show}
+                override={(v) => patch(current, "selection", { selected: v })}
+                disabled={!!busy}
               >
                 {selection(current)}
                 <Link className="primary" to={link(current)}>
@@ -706,11 +831,18 @@ function Studio({
                 ))}
               </select>
               {selection(focus)}
-              <Link className="primary ml-auto" to={root + "export"}>
-                Export <ArrowRight />
-              </Link>
+              <span>
+                {items.indexOf(focus) + 1} / {items.length}
+              </span>
+              <button
+                aria-label="Adjustments sidebar"
+                aria-expanded={!collapsed}
+                onClick={() => collapse(!collapsed)}
+              >
+                <PanelRight />
+              </button>
             </div>
-            <div className="studio">
+            <div className={"studio" + (collapsed ? " collapsed" : "")}>
               <Editor
                 key={focus.id + JSON.stringify(focus.recipe)}
                 photo={focus}
@@ -793,28 +925,74 @@ function Editor({
     onLoad: () => loadedCount((n) => n + 1),
     onError: () => fail(true),
   };
+  const [zoom, zoomTo] = useState(false);
   const [split, move] = useState(0);
   return (
     <>
       <div className="canvas">
-        <div className="compare">
-          {failed ? (
-            <p role="alert">Preview unavailable</p>
-          ) : (
-            loaded < 2 && <p role="status">Loading previews…</p>
-          )}
-          <img {...previewProps} src={url + "?variant=original"} alt="Before" />
-          <img
-            {...previewProps}
-            style={{ clipPath: "inset(0 0 0 " + split + "%)" }}
-            src={
-              url +
-              "?variant=edited&v=" +
-              encodeURIComponent(JSON.stringify(photo.recipe))
+        <div className="tools">
+          <button aria-pressed={split === 100} onClick={() => move(100)}>
+            Before
+          </button>
+          <button aria-pressed={split === 0} onClick={() => move(0)}>
+            After
+          </button>
+          <button aria-pressed={zoom} onClick={() => zoomTo(!zoom)}>
+            {zoom ? "Fit" : "100%"}
+          </button>
+          <button
+            className="ml-auto"
+            onClick={() => {
+              set(photo.recipe);
+              save({ reset: true });
+            }}
+          >
+            <RotateCcw /> Reset
+          </button>
+          <button className="primary" onClick={() => save(r)}>
+            Apply
+          </button>
+        </div>
+        <div className={zoom ? "viewport magnified" : "viewport"}>
+          <div
+            className="compare"
+            style={
+              zoom
+                ? {
+                    width: Math.round(
+                      photo.width *
+                        Math.min(1, 1600 / Math.max(photo.width, photo.height)),
+                    ),
+                    height: Math.round(
+                      photo.height *
+                        Math.min(1, 1600 / Math.max(photo.width, photo.height)),
+                    ),
+                  }
+                : undefined
             }
-            alt="After"
-          />
-          {split > 0 && <i style={{ left: split + "%" }} />}
+          >
+            {failed ? (
+              <p role="alert">Preview unavailable</p>
+            ) : (
+              loaded < 2 && <p role="status">Loading previews…</p>
+            )}
+            <img
+              {...previewProps}
+              src={url + "?variant=original"}
+              alt="Before"
+            />
+            <img
+              {...previewProps}
+              style={{ clipPath: "inset(0 0 0 " + split + "%)" }}
+              src={
+                url +
+                "?variant=edited&v=" +
+                encodeURIComponent(JSON.stringify(photo.recipe))
+              }
+              alt="After"
+            />
+            {split > 0 && <i style={{ left: split + "%" }} />}
+          </div>
         </div>
         <input
           aria-label="Comparison position"
@@ -829,7 +1007,7 @@ function Editor({
       </div>
       <section className="adjust">
         <h3>
-          <SlidersHorizontal /> Adjustments
+          <SlidersHorizontal /> Style
         </h3>
         <select
           aria-label="Style"
@@ -840,6 +1018,7 @@ function Editor({
             <option key={s}>{s}</option>
           ))}
         </select>
+        <h3>Adjust</h3>
         {(["exposure", "contrast", "saturation", "warmth"] as const).map(
           (k) => (
             <label key={k}>
@@ -855,6 +1034,7 @@ function Editor({
             </label>
           ),
         )}
+        <h3>Recipe</h3>
         <button className="primary" onClick={() => save(r)}>
           Apply edits
         </button>
@@ -919,7 +1099,11 @@ function Filmstrip({
             src={api + path + "/photos/" + f.id + "/thumbnail"}
             alt={f.filename}
           />
-          {f.selected && <Check />}
+          {f.selected ? (
+            <Check aria-label="Kept" />
+          ) : f.metrics || f.override === false ? (
+            <X aria-label="Rejected" />
+          ) : null}
         </Link>
       ))}
     </div>
@@ -930,12 +1114,16 @@ function Inspector({
   photos,
   path,
   show,
+  override,
+  disabled,
   children,
 }: {
   photo: Photo;
   photos: Photo[];
   path: string;
   show: (id?: string) => void;
+  override: (v: boolean) => void;
+  disabled: boolean;
   children: React.ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -954,6 +1142,14 @@ function Inspector({
       aria-label="Inspect original"
       onClose={() => show()}
       onKeyDown={(e) => {
+        if (
+          !disabled &&
+          !e.metaKey &&
+          !e.ctrlKey &&
+          !e.altKey &&
+          ["k", "r"].includes(e.key.toLowerCase())
+        )
+          override(e.key.toLowerCase() === "k");
         if (e.key === "ArrowLeft") step(-1);
         if (e.key === "ArrowRight") step(1);
       }}
@@ -1061,5 +1257,135 @@ function ImportPreview({ file, remove }: { file: File; remove: () => void }) {
       <X />
       <span>{file.name}</span>
     </button>
+  );
+}
+
+function Review({
+  photo,
+  photos,
+  path,
+  step,
+  open,
+  override,
+  disabled,
+  collapsed,
+  collapse,
+  children,
+}: {
+  photo: Photo;
+  photos: Photo[];
+  path: string;
+  step: (photo: Photo) => void;
+  open: () => void;
+  override: (value: boolean) => void;
+  disabled: boolean;
+  collapsed: boolean;
+  collapse: (value: boolean) => void;
+  children: React.ReactNode;
+}) {
+  const index = photos.indexOf(photo);
+  const [loaded, setLoaded] = useState("");
+  const [failed, setFailed] = useState("");
+  function change(n: number) {
+    step(photos[(index + n + photos.length) % photos.length]);
+  }
+  useEffect(() => {
+    function handle(e: KeyboardEvent) {
+      if (
+        disabled ||
+        e.metaKey ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.defaultPrevented ||
+        !(e.target instanceof HTMLElement) ||
+        e.target.closest("input,textarea,select,[contenteditable],dialog")
+      )
+        return;
+      const key = e.key.toLowerCase();
+      if (key === "k" || key === "r") override(key === "k");
+      else if (key === "arrowleft" || key === "arrowright")
+        change(key === "arrowleft" ? -1 : 1);
+      else if (key === " " && !e.target.closest("button,a")) open();
+      else return;
+      e.preventDefault();
+    }
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  });
+  return (
+    <>
+      <div className="canvas">
+        <div className="tools">
+          <button aria-label="Previous photo" onClick={() => change(-1)}>
+            <ChevronLeft />
+          </button>
+          {index + 1} / {photos.length}
+          <button aria-label="Next photo" onClick={() => change(1)}>
+            <ChevronRight />
+          </button>
+          <span>{photo.filename}</span>
+          <button aria-label="Preview" onClick={open}>
+            <Maximize />
+          </button>
+          <button
+            aria-label="Photo details"
+            aria-expanded={!collapsed}
+            onClick={() => collapse(!collapsed)}
+          >
+            <PanelRight />
+          </button>
+        </div>
+        <button
+          className="reviewImage"
+          onClick={open}
+          aria-label="Inspect original"
+        >
+          <img
+            key={photo.id}
+            src={
+              api + path + "/photos/" + photo.id + "/preview?variant=original"
+            }
+            alt={photo.filename}
+            onLoad={() => setLoaded(photo.id)}
+            onError={() => setFailed(photo.id)}
+          />
+          {failed === photo.id ? (
+            <span role="alert">Preview unavailable</span>
+          ) : (
+            loaded !== photo.id && <span role="status">Loading preview…</span>
+          )}
+        </button>
+        <div className="decide">
+          <span>
+            {photo.selected
+              ? "Selected"
+              : photo.metrics || photo.override === false
+                ? "Rejected"
+                : "Unrated"}
+          </span>
+          {children}
+        </div>
+      </div>
+      <section className="adjust">
+        <h3>Photograph</h3>
+        <strong>{photo.filename}</strong>
+        <p>
+          {photo.width} × {photo.height} px
+        </p>
+        {photo.captured_at && <p>{photo.captured_at.replace("T", " ")}</p>}
+        <h3>Analysis</h3>
+        {photo.metrics ? (
+          <div>
+            Quality <output>{Math.round(photo.metrics.quality * 100)}%</output>
+          </div>
+        ) : (
+          <p>No scores yet</p>
+        )}
+        {photo.reasons.map((reason, i) => (
+          <p key={i}>{reason}</p>
+        ))}
+        {photo.override !== null && <p>Manual selection</p>}
+      </section>
+    </>
   );
 }
