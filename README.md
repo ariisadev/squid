@@ -1,6 +1,6 @@
 # Squid
 
-**Event photography studio for Codex Build Linz 2026**
+**Event photography studio for Codex Build 2026**
 
 Squid turns a folder of event photos into a set of edited JPEGs and a short recap film. It groups duplicates and bursts, recommends the strongest frames, and lets you review every edit before export.
 
