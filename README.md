@@ -11,7 +11,7 @@ Squid turns a folder of event photos into a set of edited JPEGs and a short reca
 Use Python 3.14 and Node.js 24 on Linux. For video export, install FFmpeg and FFprobe. Start the API in one terminal.
 
 ```bash
-git clone https://github.com/holyarii/squid.git
+git clone https://github.com/ariisadev/squid.git
 cd squid
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
